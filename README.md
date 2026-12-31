@@ -44,9 +44,11 @@ Los tres juegos se juegan con la pantalla táctil (de lado). Se entra tocando la
   derrapar o lanzar con el mismo pulgar.
 - La pausa es el botón ⏸ de arriba a la derecha.
 
-## Un solo estilo para los tres juegos
+## Estilo: caricatura en peleas y Kart, realismo en el FPS
 
-Peleas, Kart y FPS comparten dirección de arte: la caricatura de tinta gruesa y color vivo de las peleas.
+Peleas y Kart comparten dirección de arte: la caricatura de tinta gruesa y color vivo de las peleas. El FPS se
+pidió realista y se aparta de ella (ver la sección FPS): al entrar, `Style3D.setReal(true)` apaga tinta, sombra
+de un corte y saturación, y al salir todo vuelve a la caricatura.
 `src/js/style3d.js` es la capa común del 3D y se aplica a los materiales que ya existían (ningún modelo se reescribió):
 
 - **Tinta.** Personajes, vehículos, armas y recogidas llevan el contorno oscuro de las peleas (casco invertido).
@@ -55,10 +57,10 @@ Peleas, Kart y FPS comparten dirección de arte: la caricatura de tinta gruesa y
   con color saturado. El tono de salida es *Neutral* en lugar de ACES, que deslavaba los colores.
 - **Cielo pintado.** Un mismo cielo para pistas y mundo abierto: degradado, sol con halo y rayos, nubes de
   caricatura con borde nítido, y de noche estrellas y aurora. Tres ambientes: día, atardecer y noche.
-- **Mismo mundo.** Las fachadas del Mercado y los edificios de la Sierra usan la misma paleta; los árboles de
-  bloque (jacarandas y flamboyanes incluidos) salen de una sola función para Kart y FPS.
-- **Mismos personajes.** En el FPS ya no llevan portaplacas militar: se ven como en las peleas y en el Kart,
-  con un cinturón y una mochila en su color de acento.
+- **Mismo mundo.** Las fachadas del Mercado usan la paleta de las peleas; los árboles de bloque (jacarandas y
+  flamboyanes incluidos) salen de una sola función para el Kart.
+- **Mismos personajes.** Las mismas cabezas, caras y colores en los tres juegos; en el FPS llevan cuerpo realista
+  con equipo táctico.
 
 Dos arenas de pelea ocurren en los otros juegos. Su fondo **es** el mundo 3D real: la escena se construye una vez,
 se fotografía de lado y la pelea se dibuja encima (`src/js/stages4.js`). Sin WebGL, en Xbox o en modo ligero se
@@ -165,16 +167,40 @@ pintadas sobre la cabeza y no como placa) y que el juego publicado no contiene f
 
 ## FPS
 
-**Cámara al hombro.** Por omisión ves a tu personaje desde atrás y a la derecha, como en un battle royale;
-**V** (o cruceta arriba) alterna con la primera persona de siempre y la elección se guarda. La simulación no
-cambia: la bala sale de los ojos y la cámara converge en el punto exacto donde pega, así que la mira del centro
-no miente. Una pared detrás acerca la cámara y el francotirador con mira pasa a primera persona
-(`src/js/fps-camera.js`).
+**Solo primera persona.** Es un FPS: ves por los ojos de tu personaje, con tus manos y tu arma. No hay cámara
+al hombro ni tecla para alternar; tu propio cuerpo nunca se dibuja frente a la cámara.
+
+**Gráficos realistas** (antes era caricatura de juguete):
+
+- **Cielo y luz.** Cielo con atmósfera (azul profundo arriba, horizonte lechoso, halo del sol) y nubes suaves
+  iluminadas por el sol; del mismo cielo sale la luz ambiental y los reflejos, así que el metal, los vidrios y el
+  agua reflejan lo que ves. Sol cálido con sombras de 4096 px que siguen al jugador, bruma que aclara lo lejano y
+  tono fílmico ACES solo mientras se juega el FPS (`src/js/fps-sky.js`).
+- **Imagen.** Oclusión ambiental (GTAO) antes de dibujar el arma, brillo solo en lo que de verdad deslumbra,
+  gradación suave y viñeta ligera (`src/js/fps-post.js`). El bundle de Three.js suma `GTAOPass`.
+- **Texturas.** Pasto, tierra, roca, grava, concreto, aplanado, ladrillo, adoquín, lámina, madera, corteza, tela,
+  cuero y agua se generan en el navegador con color, relieve (mapa normal) y rugosidad, en mosaico sin costuras;
+  no se descarga ninguna imagen. Se preparan en segundo plano, en pedazos de 6 ms, en cuanto carga el juego, así
+  que entrar al FPS no congela la pantalla ni corta la voz y la cámara en línea (`src/js/fps-textures.js`).
+- **Naturaleza.** El suelo mezcla pasto, tierra, roca y grava por pendiente, caminos, orilla del río y manchas;
+  cada tronco de colisión es un árbol real (pinos y frondosos con corteza, ramas y hojas que se mecen y dan sombra),
+  hay arbustos, rocas, un campo de pasto que la GPU acomoda alrededor de la cámara (nunca en caminos, río, plaza,
+  edificios ni bajo coberturas) y agua con dos capas de oleaje (`src/js/fps-nature.js`).
+- **Edificios y objetos.** Aplanado en tonos de pueblo, un edificio de cada tres de ladrillo aparente, vidrios
+  que reflejan el cielo, contenedores de lámina acanalada con óxido, autos con pintura barnizada, cajas de madera,
+  costales de tela y gaviones de piedra.
+- **Armas.** Los mismos modelos detallados con acabados reales: aluminio anodizado, nitruro, polímero, pavonado,
+  arena (FDE), verde olivo y nogal, con sus rayones y punteado.
+- **Jugadores.** Cada uno conserva su cabeza (la cara de la persona o la del animal), sus colores y su esqueleto,
+  con cuerpo de proporción humana: uniforme de tela en su paleta apagada, portaplacas con portacargadores, radio
+  y cinturón en un color táctico, brazalete de su color de acento, rodilleras, guantes y botas; las manos de
+  primera persona usan la misma manga y el mismo guante (`src/js/fps-soldier.js`).
+- **Equipos lentos.** En Xbox, Calidad «Rápida», «Efectos reducidos» o con el regulador de cuadros activo no hay
+  campo de pasto ni posproceso, el suelo usa una sola textura y las sombras bajan a 1024 px.
 
 Los impactos muestran **números de daño** sobre el rival (blanco al cuerpo, amarillo a la cabeza, azul al
 escudo) que se acumulan mientras sigues pegando. Las recogidas flotan, giran y se anuncian con un **haz de luz**
-de su color; el escudo es una poción azul. Cada arma tiene color de juguete propio: Cobalto azul, Avispa
-amarilla, Sierra turquesa y naranja, Trueno roja y Horizonte morada (`src/js/fps-style.js`).
+de su color; el escudo es una poción azul (`src/js/fps-style.js`).
 
 FPS es un mundo de unos 500 × 500 metros: valle, bosque, río con puentes,
 patio central, almacenes accesibles, escaleras y azoteas. Conserva los 15 personajes.
@@ -182,7 +208,7 @@ El combate libre termina a las 12 bajas o a los siete minutos, con escudos, muni
 coberturas que bloquean disparos, reaparición y CPU para completar cuatro plazas.
 
 Las cinco armas tienen cargadores, cadencias, dispersión, retroceso y tiempos de recarga
-distintos, y modelos detallados con color de juguete y contorno de tinta: Cobalto 9 (pistola con
+distintos, y modelos detallados con acabados reales: Cobalto 9 (pistola con
 miras de tritio), Avispa (subfusil con punto rojo), Sierra M4 (fusil con mira holográfica),
 Trueno 12 (escopeta de bomba con mira de fibra óptica) y Horizonte (francotirador de cerrojo con
 anteojo de 30 mm). Las retículas brillan contra cualquier fondo.
@@ -488,11 +514,18 @@ con palanca, cruceta, WASD, flechas y controles táctiles, y verifica desplazami
 orientación y ruedas delanteras en los seis vehículos de las tres pistas.
 
 `node src/test/tstyle-total.cjs` comprueba la capa de estilo compartida (tinta y sombreado de caricatura en
-karts y personajes del FPS, cielo y árboles comunes, colores de las armas), la cámara al hombro (posición,
-convergencia de la mira, pared detrás, mira del francotirador y alternancia con V), los números de daño, las
+karts, cielo y árboles comunes), que los personajes del FPS conservan cabeza y colores sobre un cuerpo realista,
+los acabados de las armas, la primera persona del FPS (cámara en los ojos, cuerpo propio oculto), los números de daño, las
 recogidas con haz de luz, las fotos del mundo 3D usadas como fondo de las arenas Mercado y Sierra, sus peligros
 (karts y granadas), la dirección de la música y Esmash Total de punta a punta: reparto, carrera, ventajas en el
 combate, vidas y Golpe Final en la final, puntos dobles, campeón y salida.
+
+`node src/test/tfps-real.cjs` comprueba el FPS realista: caricatura apagada solo dentro del FPS (y de vuelta al
+salir), cielo físico cuyo entorno ilumina el mundo y el arma, tono ACES solo en el FPS, sin tinta, suelo con pesos
+que suman 1 (caminos de tierra, orilla de grava, acantilados de roca, prados de pasto), texturas sin costura y
+deterministas, pintura apagada, un árbol real en cada tronco de colisión, pasto fuera de caminos, río, plaza y
+coberturas, jugadores con cuerpo y portaplacas, armas y manos sin colores de juguete, solo primera persona y el
+modo ligero sin pasto ni posproceso.
 
 `node src/test/tmobile-touch.cjs` emula un iPhone de lado y entra tocando la pantalla: en Esmash la palanca
 mueve al luchador y A ataca; en el FPS camina, corre sola, mira arrastrando, dispara y apunta con el mismo

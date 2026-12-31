@@ -7,7 +7,10 @@ nombre global `KartGL`, target ES2020, minificación y comentarios legales inclu
 
 Además del núcleo, la entrada exporta los complementos de `three/examples/jsm` que usa el kart:
 `RoundedBoxGeometry`, `mergeGeometries`/`mergeVertices`, `RoomEnvironment`, `Sky` y la cadena de
-posproceso (`EffectComposer`, `RenderPass`, `UnrealBloomPass`, `ShaderPass`, `OutputPass`, `FXAAShader`).
+posproceso (`EffectComposer`, `RenderPass`, `UnrealBloomPass`, `ShaderPass`, `OutputPass`, `FXAAShader`) y, para el
+FPS realista, `GTAOPass` (oclusión ambiental), `InstancedBufferGeometry` (campo de pasto), texturas de datos con
+mipmaps y en punto flotante (`LinearMipmapLinearFilter`, `FloatType`, `RedFormat`, `NoColorSpace`) y
+`CubeCamera`/`WebGLCubeRenderTarget`.
 Para regenerarlo: `npm i three@0.180.0 esbuild@0.25.10` y
 `esbuild three-kart.entry.js --bundle --format=iife --global-name=KartGL --target=es2020 --minify --legal-comments=inline --outfile=three-kart.min.js`.
 

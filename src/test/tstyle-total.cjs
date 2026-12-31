@@ -1,4 +1,4 @@
-// Estilo compartido (tinta, cel, cielo), cámara al hombro, arenas del mismo mundo, números de daño,
+// Estilo compartido de Kart y peleas (tinta, cel, cielo), FPS realista en primera persona, arenas del mismo mundo, números de daño,
 // la banda y Esmash Total de punta a punta (carrera → combate → gran final).
 const {chromium}=require('playwright'),{pathToFileURL}=require('node:url'),path=require('node:path');
 (async()=>{const b=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});try{
@@ -11,26 +11,22 @@ const {chromium}=require('playwright'),{pathToFileURL}=require('node:url'),path=
   const kart=KartModels.kart('daniel',0);let toon=0,ink=0,plain=0;kart.traverse(o=>{if(o.userData.esInk)ink++;else if(o.isMesh&&o.material?.userData?.esToon)toon++;else if(o.isMesh)plain++;});
   ok('kart pilots use the cel material and the vehicle keeps its paint',toon>8&&plain>4,{toon,plain});
   ok('karts carry an ink outline on every opaque part',ink>10&&kart.userData.esInked,{ink});
-  const fighter=FPSGear.character('torito');ok('FPS characters are inked and cel shaded like the fighters',count(fighter,o=>o.userData.esInk)>10&&count(fighter,o=>o.isMesh&&o.material?.userData?.esToon)>10);
-  ok('FPS characters no longer wear a tactical plate carrier',![...KartModels.materials.keys()].some(k=>k.startsWith('fps-tactical:')));
+  // El FPS es realista (pedido explícito): misma cabeza y colores, cuerpo con equipo táctico; la caricatura queda en Kart y peleas
+  const fighter=FPSGear.character('torito');ok('FPS characters keep their head and colours on a realistic body with a plate carrier',fighter.userData.soldier&&!!fighter.userData.torso.getObjectByName('torito:fps-plate-carrier')&&count(fighter,o=>o.isMesh&&o.material?.userData?.fpsReal==='soldier')>12);
   ok('ink can be switched off for low budgets',(()=>{Style3D.inkBudget(false);const off=[...KartModels.materials].filter(([k])=>k.startsWith('esmash-ink:')).every(([,m])=>!m.visible);Style3D.inkBudget(true);return off&&[...KartModels.materials].filter(([k])=>k.startsWith('esmash-ink:')).every(([,m])=>m.visible);})());
   const sh={uniforms:{},fragmentShader:'#include <common>\n#include <color_fragment>\n#include <lights_physical_pars_fragment>\n#include <opaque_fragment>'};Style3D.inject(sh,Style3D.toon('#ff0000'));
   ok('the shared shader adds rim light, vivid colour and one-step shadows',sh.uniforms.esRim&&sh.fragmentShader.includes('RE_Direct_Esmash')&&sh.fragmentShader.includes('esSky'));
   ok('three sky moods share one painted sky',['day','sunset','night'].every(t=>Style3D.THEMES[t])&&Style3D.themeOf({theme:'canyon'})==='sunset'&&Style3D.themeOf({theme:'neon'})==='night');
   const parts=[];Style3D.tree((type,color,pos)=>parts.push({type,color,pos}),0,0,0,10,srand(3));ok('block trees are built from one shared function',parts.length>=4&&parts.every(q=>q.pos.every(Number.isFinite)));
-  ok('each gun has its own toy colours',new Set(FPSWeaponArt.SKINS.map(s=>s.black)).size===5&&FPSWeaponArt.skin(2).black.color.getHexString()==='2bb5a0');
-  // ---------- cámara al hombro ----------
+  ok('each gun has its own real finish',new Set(FPSWeaponArt.SKINS.map(s=>s.black+s.fde+s.od)).size===5&&FPSWeaponArt.skin(2).fde.color.getHexString()==='8f7e5c');
+  // ---------- primera persona (sin cámara al hombro) ----------
   FPSMenu.char=5;FPSMenu.count=1;FPSMenu.start();let m=APP.fps,me=m.player;m.players.forEach(q=>{if(q!==me){q.x=200;q.z=200;q.y=FPSWorld.height(200,200);}});
   me.x=0;me.z=6;me.y=FPSWorld.height(0,6);me.yaw=0;me.pitch=0;me.prev=null;GameFeel.frame(16.7);render();
-  let view=FPSView.views.get(0),cam=view.camera,T=KartGL;
-  ok('the default camera sits behind the right shoulder',FPSCam.third&&view.third&&cam.position.z>me.z+1.5&&cam.position.x>me.x+.3&&cam.position.y>me.y+FPSBody.eye,{x:cam.position.x-me.x,z:cam.position.z-me.z});
-  ok('your own character is drawn in third person',FPSView.models[0].visible);
-  const eye=new T.Vector3(me.x,me.y+FPSBody.eye,me.z),aim=eye.clone().add(new T.Vector3(0,0,-1).multiplyScalar(view.tpAim)),fwd=new T.Vector3(0,0,-1).applyQuaternion(cam.quaternion),to=aim.clone().sub(cam.position).normalize();
-  ok('the crosshair converges on the point the bullet reaches',fwd.dot(to)>.9999,{dot:fwd.dot(to)});
-  const open=view.tpDist;FPSWorld.solids.push({x:0,z:me.z+1.4,w:6,d:.4,h:5,y:me.y-1,type:'stone'});view.tpDist=null;render();const near=view.tpDist;FPSWorld.solids.pop();
-  ok('a wall behind the player pulls the camera in',near<open-1&&near>.2,{open,near});
-  me.gun=4;me.ads=1;render();ok('the scoped sniper switches to first person',!view.third&&!FPSView.models[0].visible||!view.third);me.gun=2;me.ads=0;
-  FPSCam.toggle();render();ok('V toggles first person and the choice is stored',!FPSCam.third&&!view.third&&localStorage.getItem('esmash-fps-cam')==='first');FPSCam.toggle();
+  let view=FPSView.views.get(0),cam=view.camera;
+  ok('the FPS is first person: the camera sits at the eyes and looks where the bullets go',typeof FPSCam==='undefined'&&Math.abs(cam.position.x-me.x)<.05&&Math.abs(cam.position.z-me.z)<.05&&Math.abs(cam.position.y-(me.y+FPSBody.eyeHeight(me)))<.2,{dy:cam.position.y-me.y});
+  // se oculta mientras se dibuja su propia vista (en pantalla dividida los demás sí lo ven)
+  const rr=Kart3D.renderer,draw=rr.render.bind(rr),seen=[];rr.render=(sc,c)=>{if(sc===FPSView.scene)seen.push(FPSView.models[0].visible);return draw(sc,c);};render();rr.render=draw;
+  ok('your own character is never drawn in front of the camera',seen.length>0&&seen.every(v=>!v),{seen});
   // ---------- números de daño y recogidas ----------
   const foe=m.players[1];foe.x=me.x;foe.z=me.z-8;foe.y=me.y;foe.invuln=0;foe.shield=0;FPSPop.scan(m);m.damage(me,foe,30,{head:true});FPSPop.scan(m);
   ok('a hit pops a damage number over the target',FPSPop.list.length===1&&Math.round(FPSPop.list[0].value)===30&&FPSPop.list[0].kind==='head');

@@ -11,8 +11,6 @@ const FPSGear={
  material(color,kind='polymer'){
   const map=this.texture(kind);return new KartGL.MeshStandardMaterial({color,roughness:kind==='metal'?.34:kind==='skin'?.72:.87,metalness:kind==='metal'?.78:0,bumpMap:map,bumpScale:kind==='fabric'?.0014:kind==='skin'?.00016:.0006});
  },
- // materiales tácticos compartidos (registrados como comunes: liberar un modelo no los destruye)
- tactical(color){const key='fps-tactical:'+color;if(!KartModels.materials.has(key))KartModels.materials.set(key,this.material(color,'fabric'));return KartModels.materials.get(key);},
  rounded(){
   if(KartModels.geometry.has('fps-rounded'))return;const T=KartGL,g=new T.BoxGeometry(1,1,1,3,3,3),p=g.attributes.position,n=g.attributes.normal;
   for(let i=0;i<p.count;i++){const v=new T.Vector3(p.getX(i),p.getY(i),p.getZ(i)),inner=v.clone().clampScalar(-.43,.43),normal=v.clone().sub(inner).normalize();v.copy(inner).addScaledVector(normal,.07);p.setXYZ(i,v.x,v.y,v.z);n.setXYZ(i,normal.x,normal.y,normal.z);}KartModels.geometry.set('fps-rounded',g);
@@ -24,20 +22,8 @@ const FPSGear={
  weapon(id,character,thirdPerson=false){return FPSWeaponArt.build(id,character,thirdPerson);},
  animate(gun,p){return FPSWeaponArt.animate(gun,p);},
  character(id){
-  const m=CharacterModels.standing(id),u=m.userData,L=u.design;u.detail=new KartGL.Group();u.detail.name=id+':fps-costume-details';u.torso.add(u.detail);const b=FPSScenery.batch(),cloth=this.material(L.top,'fabric'),seam=this.material(shade(L.top,-.15),'fabric'),leather=this.material(L.shoe||'#493e35'),metal=this.material('#7b8b8d','metal'),K=skOf(id),w=L.build.chest/60,h=K.torso/60;
-  // Stitching and equipment follow the existing costume, with its face/art intact.
-  for(const side of [-1,1]){this.link(b,seam,[side*w*.76,-h*.15,0],[side*w*.65,-h*.92,0],.005);for(let j=0;j<7;j++)b.add('sphere',cloth,[side*w*.72,-h*(.2+j*.09),.04],[.006,.002,.004]);}
-  b.add('box',leather,[0,-h*.92,0],[w*1.45,.04,w*1.12]);b.add('box',metal,[.02,-h*.92,w*.58],[.042,.036,.01]);b.finish(u.detail);
-  // Equipo táctico sobre el vestuario: portaplacas a media altura (el estampado del pecho sigue a la vista),
-  // portacargadores, radio, tirantes, cinturón de combate con funda y guantes. El color táctico varía por
-  // personaje; cara, cabeza y colores de Esmash no se tocan.
-  // El personaje es el mismo de las peleas y del Kart: su vestuario queda a la vista. Solo suma un cinturón
-  // con funda y una mochila chica en su color de acento (antes un portaplacas militar tapaba el pecho).
-  this.rounded();const strap=Style3D.toon('#2b2440',0,.8),pouch=Style3D.toon(L.accent||'#2ec4b6',0,.7),vb=FPSScenery.batch();
-  vb.add('fps-rounded',strap,[0,-h*.9,-.012],[w*1.5,h*.09,w*1.16]);vb.add('fps-rounded',pouch,[w*.86,-h*1.06,.0],[w*.2,h*.3,w*.34],[0,0,.08]);
-  vb.add('fps-rounded',pouch,[0,-h*.44,-w*.74],[w*.86,h*.4,w*.3]);vb.add('fps-rounded',strap,[0,-h*.52,-w*.9],[w*.5,h*.14,w*.08]);for(const x of [-1,1])vb.add('fps-rounded',strap,[x*w*.5,-h*.2,-w*.3],[w*.14,h*.3,w*.9],[x*.1,0,0]);vb.finish(u.detail,true);
-  // Boots retain the canonical shoe palette; add a separate toe cap and laces.
-  if(L.shoe&&L.feet!=='claw')for(const leg of [u.legL,u.legR]){const foot=leg.userData.end,fb=FPSScenery.batch();for(let i=0;i<3;i++)fb.add('box',seam,[0,.033,.08+i*.04],[.085,.005,.007]);fb.add('box',leather,[0,-.055,.19],[.145,.02,.1]);fb.finish(foot);}
+  // Mismo personaje (cabeza, colores y esqueleto de Esmash) con cuerpo realista y equipo táctico: fps-soldier.js
+  const m=CharacterModels.standing(id),u=m.userData;FPSSoldier.dress(m,id);
   const old=m.children.find(c=>c.name===id+':equipped-gun');if(old){m.remove(old);old.traverse(c=>c.geometry?.dispose());}const eye=u.head.position.y*m.scale.y;m.scale.multiplyScalar(FPSBody.head/eye);u.baseHead=u.head.position.y;u.baseShoulder=u.torso.position.y;u.baseNeck=u.neck.position.y;u.weapon=null;u.weaponId=-1;Style3D.outline(m,.017);return m;
  },
 };
