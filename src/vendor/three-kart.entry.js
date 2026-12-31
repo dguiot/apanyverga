@@ -13,7 +13,8 @@ export { WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, InstancedMesh,
   MirroredRepeatWrapping, DataTexture, RGBAFormat, UnsignedByteType, Vector4, MathUtils, Box3, Sphere,
   NormalBlending, MultiplyBlending, NoBlending, FrontSide, LinearSRGBColorSpace, NoToneMapping,
   BufferAttribute, InstancedBufferAttribute, Object3D, Line, LineBasicMaterial, LineSegments, Fog,
-  Uint16BufferAttribute, Plane, UniformsUtils } from 'three';
+  Uint16BufferAttribute, Plane, UniformsUtils, LinearMipmapLinearFilter, NoColorSpace, CubeCamera, WebGLCubeRenderTarget,
+  InstancedBufferGeometry, FloatType, RedFormat } from 'three';
 export { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 export { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 export { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -24,3 +25,4 @@ export { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 export { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 export { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 export { Sky } from 'three/addons/objects/Sky.js';
+export { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';

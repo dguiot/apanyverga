@@ -35,7 +35,7 @@ const FPSArchitecture={
   world.decor.push(b);return b;
  },
  build(view,b,batch){
-  const T=KartGL,S=FPSScenery,trim=S.material('plaster','#fffaf0'),base=S.material('stone','#9aa0c0'),metal=S.material('steel','#5f8fb0'),dark=KartModels.mat('#2f4a66',.3,.65),wood=S.material('wood','#e0a868'),roof=S.material('stone','#f0876a');
+  const T=KartGL,S=FPSScenery,trim=S.material('concrete','#d4cec2'),base=S.material('concrete','#86827b'),metal=S.material('steel','#4b5056'),dark=KartModels.mat('#2a2d31',.4,.6),wood=S.material('wood','#8a6748'),roof=S.material('concrete','#7d746b');
   const box=(mat,x,y,z,w,h,d,rot)=>batch.add('box',mat,[x,y,z],[w,h,d],rot);
   for(const wall of b.walls){
    const {axis,side}=wall,face=(u,y,out)=>[b.x+(axis==='x'?side*(b.w/2+out):u),b.y+y,b.z+(axis==='z'?side*(b.d/2+out):u)],bar=(mat,u,y,out,w,h,d)=>batch.add('box',mat,face(u,y,out),axis==='z'?[w,h,d]:[d,h,w]);

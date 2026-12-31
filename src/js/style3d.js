@@ -10,6 +10,8 @@
 // ============================================================
 const Style3D = {
   INK: '#171226', ready: false, time: 0,
+  // El FPS se ve realista (luz física, sin tinta ni sombra de un corte); Kart y peleas siguen en caricatura.
+  real: false,
   U: null, // uniformes compartidos por todos los materiales (se cambian una vez por escena)
   // Paletas por ambiente: las mismas familias de color que los fondos de las peleas
   THEMES: {
@@ -27,10 +29,17 @@ const Style3D = {
     if (this.ready || typeof KartGL === 'undefined') return; this.ready = true;
     const S = this, proto = Object.getPrototypeOf(KartGL.MeshStandardMaterial.prototype);
     proto.onBeforeCompile = function (shader) { if (this.isMeshStandardMaterial) S.inject(shader, this); };
-    proto.customProgramCacheKey = function () { return this.isMeshStandardMaterial ? 'esmash:' + S.variant(this) : ''; };
+    proto.customProgramCacheKey = function () { return this.isMeshStandardMaterial ? 'esmash:' + (S.real ? 'real' : S.variant(this)) : ''; };
+  },
+  // al entrar o salir del FPS: los materiales compartidos ya compilados se recompilan en el otro modo
+  setReal(on) {
+    if (this.real === !!on) return; this.real = !!on;
+    for (const m of KartModels.materials.values()) m.needsUpdate = true;
+    if (typeof FPSTex !== 'undefined') for (const m of FPSTex.mats.values()) m.needsUpdate = true;
   },
   variant(m) { const u = m.userData || {}; return (u.esToon ? 'toon' : 'soft') + (u.esPlain ? ':plain' : '') + (u.esKey || ''); },
   inject(shader, m) {
+    if (this.real) return;
     const U = this.uniforms(), u = m.userData || {}, toon = !!u.esToon;
     shader.uniforms.esRim = U.rim; shader.uniforms.esRimPower = U.rimPower;
     let f = shader.fragmentShader;
@@ -75,7 +84,7 @@ void RE_Direct_Esmash(const in IncidentLight directLight,const in vec3 geometryP
   },
   // contorno para un modelo ya armado. Se cuelga de cada malla (mismo movimiento, misma geometría).
   outline(root, width = .022) {
-    if (!root || root.userData.esInked) return root; root.userData.esInked = true;
+    if (!root || root.userData.esInked || this.real) return root; root.userData.esInked = true;
     const T = KartGL, mat = this.inkMaterial(width), targets = [];
     root.traverse(o => {
       if (!o.isMesh || o.isInstancedMesh || o.userData.esInk || o.userData.noInk) return;
