@@ -8,7 +8,7 @@
 // ============================================================
 const FPSSky = {
   SUN: [-.52, .62, -.58], // dirección hacia el sol (alto de media mañana): sombras largas pero sin noche
-  FOG: '#aebdc8',
+  FOG: '#a8bccb',
   material(time) {
     const T = KartGL;
     return new T.ShaderMaterial({
@@ -49,7 +49,7 @@ void main(){vec3 d=normalize(vDir);vec3 col=atmosphere(d);float sd=max(dot(d,sun
   build(view) {
     const T = KartGL, scene = view.scene, r = Kart3D.renderer, dir = new T.Vector3(...this.SUN).normalize();
     const sky = view.sky = new T.Mesh(new T.SphereGeometry(4000, 48, 24), this.material(0)); sky.frustumCulled = false; sky.renderOrder = -1; sky.name = 'fps-real-sky'; sky.userData.noAO = true; scene.add(sky); view.owned.push(sky.geometry);
-    scene.fog = new T.FogExp2(this.FOG, .0024);
+    scene.fog = new T.FogExp2(this.FOG, .0017);
     // entorno: el cielo (con sus nubes) proyectado en un cubo y filtrado para reflejos y luz ambiental
     const envScene = new T.Scene(), envSky = new T.Mesh(new T.SphereGeometry(50, 32, 16), this.material(0)); envScene.add(envSky);
     const pm = new T.PMREMGenerator(r), rt = view.envRT = pm.fromScene(envScene, 0, .1, 100); pm.dispose(); envSky.geometry.dispose(); envSky.material.dispose();

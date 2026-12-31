@@ -44,7 +44,7 @@ mapN.xy*=normalScale;normal=normalize(tbn*mapN);`);
   splat(x, z, h, slope, river, path) {
     const s = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
     const n1 = Math.sin(x * .021 + Math.sin(z * .017) * 1.6) * Math.cos(z * .019 - Math.sin(x * .013) * 1.4), n2 = Math.sin(x * .093 + z * .061) * Math.cos(z * .087 - x * .049);
-    const rock = Math.max(s(.36, .62, slope), s(24, 32, h) * .45), track = 1 - s(4.4, 6.6, path + n2 * .6), bank = 1 - s(12.5, 16.5, river + n2), patch = s(.55, .85, n2 * .6 + n1 * .5) * .45;
+    const rock = Math.max(s(.55, .85, slope), s(30, 40, h) * .4), track = 1 - s(4.4, 6.6, path + n2 * .6), bank = 1 - s(12.5, 16.5, river + n2), patch = s(.55, .85, n2 * .6 + n1 * .5) * .45;
     let dirt = Math.max(track, patch) * (1 - rock), gravel = bank * (1 - rock) * (1 - track * .5), grass = Math.max(0, 1 - rock - dirt - gravel);
     const tint = [1 + n1 * .06 + s(.3, .9, n1) * .08, 1 + n1 * .03, 1 - s(.3, .9, n1) * .12]; // manchas secas amarillentas / verdes
     return { w: [grass, dirt, rock, gravel], tint };

@@ -119,12 +119,24 @@ const FPSTex = {
       for (let k = 0; k < 3; k++) o.c[k] = T.mix(a[k] * (.9 + n * .15) * (.9 + w * .1), d[k], dirt * .5);
       o.h = w * .7 + n * .3; o.ro = .96; o.ao = .8 + w * .2;
     },
+    // tela de uniforme (sarga diagonal) en tono neutro: el material le pone el color de cada personaje
+    cloth(u, v, o, T) {
+      const twill = .5 + .5 * Math.sin((u + v) * Math.PI * 2 * 64), weave = .5 + .5 * Math.sin(u * Math.PI * 2 * 128) * Math.sin(v * Math.PI * 2 * 128), n = T.fbm(u, v, 4, 4, 4, 171), wear = T.smooth(.6, .85, T.fbm(u, v, 6, 6, 3, 173));
+      for (let k = 0; k < 3; k++) o.c[k] = (.62 + n * .12 + twill * .05) * (1 + wear * .18);
+      o.h = twill * .55 + weave * .3 + n * .15; o.ro = .92 - wear * .05; o.ao = .85 + twill * .15;
+    },
+    // cuero de botas y guantes: poro fino y arrugas
+    leather(u, v, o, T, C) {
+      const c = T.cell(u, v, 60, 60, 181, C), pore = T.smooth(.0, .35, c.f1), crease = T.smooth(.55, .75, T.fbm(u, v, 3, 9, 4, 183)), n = T.fbm(u, v, 8, 8, 3, 185);
+      for (let k = 0; k < 3; k++) o.c[k] = (.5 + n * .12) * (1 - crease * .25) * (.95 + pore * .05);
+      o.h = pore * .5 + (1 - crease) * .5; o.ro = .62 + crease * .2; o.ao = .8 + pore * .2;
+    },
     water(u, v, o, T) {
       o.h = T.fbm(u, v, 6, 6, 4, 161) * .6 + T.fbm(u, v, 18, 18, 2, 163) * .4; o.c[0] = o.c[1] = o.c[2] = .5; o.ro = .05;
     },
   },
   // normal más marcado = relieve más profundo
-  STRENGTH: { grass: 2.2, dirt: 3.5, rock: 5, gravel: 4.5, concrete: 1.6, plaster: 1.4, brick: 4, pavers: 4, metal: 3, wood: 2.4, bark: 6, fabric: 2.5, water: 3 },
+  STRENGTH: { grass: 2.2, dirt: 3.5, rock: 5, gravel: 4.5, concrete: 1.6, plaster: 1.4, brick: 4, pavers: 4, metal: 3, wood: 2.4, bark: 6, fabric: 2.5, cloth: 1.8, leather: 2.2, water: 3 },
   // Genera (o devuelve de caché) {map, normalMap, ormMap} de un tipo
   get(kind, size = 512) {
     const key = kind + ':' + size; if (this.cache.has(key)) return this.cache.get(key);

@@ -53,7 +53,7 @@ const FPSPop = {
     const T = KartGL, m = new T.ShaderMaterial({
       transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { tint: { value: new T.Color(color) } },
       vertexShader: 'varying float h;void main(){h=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: 'uniform vec3 tint;varying float h;void main(){float a=pow(1.-h,1.8)*.26;gl_FragColor=vec4(tint*1.5,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+      fragmentShader: 'uniform vec3 tint;varying float h;void main(){float a=pow(1.-h,2.2)*.14;gl_FragColor=vec4(tint*1.1,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
     });
     M.set(key, m); return m;
   };
@@ -66,8 +66,8 @@ const FPSPop = {
       b.add('sphere', '#3ab4f2', [0, .3, 0], [.24, .24, .24], null, .1, .2, '#0d5f9a'); b.add('cylinder', '#bfeaff', [0, .56, 0], [.09, .16, .09], null, .1, .25); b.add('cylinder', '#b98a5e', [0, .68, 0], [.1, .08, .1]);
       b.add('sphere', '#e9f8ff', [.09, .38, .17], [.05, .07, .03], null, 0, .2, '#bfeaff'); b.add('fps-loot-ring', '#3ab4f2', [0, .035, 0], [1, 1, 1], [Math.PI / 2, 0, 0], .2, .5, '#0d5f9a'); b.finish(root, false);
     }
-    const color = q.type === 'weapon' ? (FPSWeaponArt.SKINS[q.gun] || FPSWeaponArt.SKINS[0]).black : BEAM[q.type] || '#ffffff';
-    if (!KartModels.geometry.has('fps-beam')) { const g = new T.CylinderGeometry(.1, .3, 7, 12, 1, true); g.translate(0, 3.5, 0); KartModels.geometry.set('fps-beam', g); }
+    const color = q.type === 'weapon' ? '#ffe2b0' : BEAM[q.type] || '#ffffff';
+    if (!KartModels.geometry.has('fps-beam')) { const g = new T.CylinderGeometry(.05, .18, 7, 12, 1, true); g.translate(0, 3.5, 0); KartModels.geometry.set('fps-beam', g); }
     const beam = new T.Mesh(KartModels.geo('fps-beam'), beamMaterial(color)); beam.userData.noInk = true; beam.renderOrder = 4; beam.castShadow = beam.receiveShadow = false;
     Style3D.outline(root, .009); root.add(beam); root.userData.baseY = root.position.y; root.userData.beam = beam; return root;
   };

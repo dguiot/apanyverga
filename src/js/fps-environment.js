@@ -9,7 +9,7 @@ const FPSScenery={
  TILE:{plaster:2.6,stone:1.6,grass:2.6,earth:2.4,steel:1.6,wood:1.1,roof:3,concrete:3,sandbag:.55,gabion:1.4,supply:1.1,cliff:5,brick:1.3},
  KIND:{plaster:'plaster',stone:'pavers',grass:'grass',earth:'dirt',steel:'metal',wood:'wood',roof:'concrete',concrete:'concrete',sandbag:'fabric',gabion:'gravel',supply:'wood',cliff:'rock',brick:'brick'},
  // los colores de juguete del mundo se vuelven pintura real: menos saturada y sin blancos puros
- real(color,paint){const c=new KartGL.Color(color),h={};c.getHSL(h);c.setHSL(h.h,Math.min(h.s*(paint?.5:.42),paint?.42:.38),paint?clamp(h.l*.95,.5,.86):clamp(h.l*.82,.16,.72));return '#'+c.getHexString();},
+ real(color,paint){const c=new KartGL.Color(color),h={};c.getHSL(h);c.setHSL(h.h,Math.min(h.s*(paint?.4:.42),paint?.3:.38),paint?clamp(h.l*.95,.5,.86):clamp(h.l*.82,.16,.72));return '#'+c.getHexString();},
  material(kind,color='#ffffff',vertexColors=false){
   const key=kind+color+vertexColors;if(this.materials.has(key))return this.materials.get(key);
   let m;

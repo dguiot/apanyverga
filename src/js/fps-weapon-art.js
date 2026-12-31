@@ -10,7 +10,7 @@ const FPSHandArt={
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));if(colors)g.setAttribute('color',new T.Float32BufferAttribute(cols,3));g.setIndex(ix);g.computeVertexNormals();return g;
  },
  hand(id,left=false,support=false){
-  const T=KartGL,L=CharacterDesign.get(id),g=new T.Group(),b=FPSScenery.batch(),glove=true,col=L.glove||FPSHandArt.GLOVE,skin=FPSGear.material(col,glove?'fabric':'skin'),crease=FPSGear.material(shade(col,-.12),glove?'fabric':'skin'),nail=FPSGear.material(shade(col,.1),'skin');g.userData={design:L,fingers:[]};
+  const T=KartGL,L=CharacterDesign.get(id),g=new T.Group(),b=FPSScenery.batch(),glove=true,col=L.glove||FPSHandArt.GLOVE,skin=FPSSoldier.mat('leather',FPSSoldier.muted(col,.08,.3),6),crease=FPSSoldier.mat('leather',FPSSoldier.muted(shade(col,-.12),.06,.25),6),nail=FPSGear.material(shade(col,.1),'skin');g.userData={design:L,fingers:[]};
   // Palm: 10 cm long, 6 cm across, 2.5 cm thick. No overlapping thenar sphere.
   const palm=this.loft(support?[[-.09,.016,.021,-.063,.012],[-.068,.021,.029,-.047,.008],[-.046,.029,.042,-.025,.002],[-.031,.032,.044,-.009,-.002],[-.023,.027,.035,0,-.003]]:[[-.065,.016,.019,.006,.009],[-.048,.017,.023,.009,.01],[-.025,.015,.029,.012,.008],[.005,.014,.031,.012,.003],[.031,.012,.027,.01,-.003],[.045,.009,.02,.007,-.007]],20);b.geometry(palm,skin,[0,0,0]);
   const arc=(points,r,material=skin)=>{const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));b.geometry(new T.TubeGeometry(curve,18,r,10,false),material,[0,0,0]);};
@@ -108,19 +108,19 @@ const FPSWeaponArt={
   for(const [k,m]of Object.entries(M))KartModels.materials.set('fps-gun:'+k,m);
   return M;
  },
- // Cada arma tiene su color de juguete (como los objetos de las peleas y del Kart): cuerpo de color vivo,
- // empuñadura oscura y un acento. Las miras, cristales y retículas se comparten.
+ // Acabados reales por arma: aluminio anodizado, nitruro, polímero, pavonado, FDE (arena), verde olivo y nogal.
+ // Solo cambia el tono; rayones, punteado, vetas, metal y rugosidad salen de los materiales comunes.
  SKINS:[
-  {black:'#2f6fe0',steel:'#dfe9f5',poly:'#1c2540',fde:'#7fe3ff',od:'#2f6fe0',wood:'#f2a23a'},   // Cobalto 9
-  {black:'#ffc533',steel:'#f3f0e6',poly:'#22252e',fde:'#ff7a3a',od:'#ffc533',wood:'#f2a23a'},   // Avispa
-  {black:'#2bb5a0',steel:'#e6f2f0',poly:'#243044',fde:'#ff8c42',od:'#2bb5a0',wood:'#f2a23a'},   // Sierra M4
-  {black:'#e84a3a',steel:'#f0e6e0',poly:'#2a2233',fde:'#ffd23f',od:'#e84a3a',wood:'#e8923a'},   // Trueno 12
-  {black:'#8a5cf0',steel:'#ece6ff',poly:'#231d3a',fde:'#ffd23f',od:'#6d45d8',wood:'#f2a23a'},   // Horizonte
+  {black:'#25272a',steel:'#3a3d41',poly:'#1e2023',fde:'#2a2c2f',od:'#2b2e31',wood:'#6e4326'},   // Cobalto 9: armazón de polímero, corredera de nitruro
+  {black:'#2a2c2e',steel:'#45494c',poly:'#1f2123',fde:'#8a7a5a',od:'#2b2e31',wood:'#6e4326'},   // Avispa: guardamanos arena
+  {black:'#232528',steel:'#45494c',poly:'#1c1e20',fde:'#8f7e5c',od:'#4e5642',wood:'#6e4326'},   // Sierra M4: culata y empuñadura arena
+  {black:'#393b3d',steel:'#4a4d50',poly:'#1f2022',fde:'#2f3133',od:'#393b3d',wood:'#6b4024'},   // Trueno 12: cajón pavonado y madera de nogal
+  {black:'#212325',steel:'#3e4144',poly:'#1b1c1e',fde:'#7e7052',od:'#4b5341'},                  // Horizonte: culata verde olivo
  ],
  skin(id){
   const base=this.mats(),cache=this.skinCache||(this.skinCache=new Map());if(cache.has(id))return cache.get(id);
   const S=this.SKINS[id]||this.SKINS[0],M={...base};
-  for(const [k,color] of Object.entries(S)){const m=base[k].clone();m.color.set(color);m.metalness=k==='steel'?.55:.12;m.roughness=k==='poly'?.7:.42;m.roughnessMap=null;m.bumpMap=k==='wood'?m.bumpMap:null;if(k==='wood')m.map=null;M[k]=m;KartModels.materials.set('fps-gun:'+id+':'+k,m);}
+  for(const [k,color] of Object.entries(S)){const m=base[k].clone();m.color.set(color);M[k]=m;KartModels.materials.set('fps-gun:'+id+':'+k,m);}
   cache.set(id,M);return M;
  },
  shapes(){
@@ -232,7 +232,8 @@ const FPSWeaponArt={
   const labelAt=[[.0135,-.004,-.06],[.0206,.0,-.06],[.0142,-.004,.11],[.0182,-.006,.06],[.0256,-.016,-.1]][id];
   for(const side of [-1,1]){const logo=new T.Mesh(new T.PlaneGeometry(id===0?.05:.07,.016),this.label(['C9 / 9×19','VSP / 9 mm','SIERRA / 5.56','T12 / 12 GA','HZ / .308'][id]));logo.rotation.y=side*Math.PI/2;logo.position.set(side*labelAt[0]*(side>0?1:1.001),labelAt[1],labelAt[2]);body.add(logo);}
   if(!thirdPerson){
-   const sleeve=FPSGear.material(L.sleeve==='long'?L.top:L.skin,L.sleeve==='long'?'fabric':'skin'),cuff=FPSGear.material(L.wrap||shade(L.top,-.2),'fabric');
+   // la misma manga de uniforme que ve el resto en tercera persona (tela en el color apagado del personaje) y puño del guante
+   const longSleeve=L.sleeve==='long'||L.sleeve===undefined,sleeve=longSleeve?FPSSoldier.mat('cloth',FPSSoldier.muted(L.top),4):FPSSoldier.plain(FPSSoldier.muted(L.skin||'#c08a64',.2,.7),.62),cuff=FPSSoldier.mat('leather','#262523',4);
    for(const left of [false,true]){const arm=new T.Mesh(FPSHandArt.arm(character),sleeve),band=new T.Mesh(new T.CylinderGeometry(.025,.027,1,18),cuff);root.add(arm,band);const hand=FPSHandArt.hand(character,left,left&&id!==0);hand.name=character+':fps-'+(left?'left':'right')+'-hand';root.add(hand);root.userData[left?'leftHand':'rightHand']=hand;root.userData.arms.push({mesh:arm,band,elbow:new T.Vector3(left?-.2:.13,-.26,left?.2:.34),left});}
   }
   const flash=FPSFX.sprite({map:FPSFX.texture(),transparent:true,depthWrite:false,blending:T.AdditiveBlending,color:'#ffe2a8'});flash.scale.set(.16,.16,1);flash.position.set(...this.MUZZLE[id]);flash.position.z-=.04;flash.visible=false;body.add(flash);root.userData.flash=flash;
