@@ -62,15 +62,6 @@ de un corte y saturación, y al salir todo vuelve a la caricatura.
 - **Mismos personajes.** Las mismas cabezas, caras y colores en los tres juegos; en el FPS llevan cuerpo realista
   con equipo táctico.
 
-Dos arenas de pelea ocurren en los otros juegos. Su fondo **es** el mundo 3D real: la escena se construye una vez,
-se fotografía de lado y la pelea se dibuja encima (`src/js/stages4.js`). Sin WebGL, en Xbox o en modo ligero se
-pinta un respaldo 2D con la misma paleta.
-
-| Arena | Mundo | Qué pasa |
-| --- | --- | --- |
-| Mercado del Sol | La calle de la pista del Kart | Los karts de la carrera cruzan la calle y atropellan; los toldos son refugio |
-| Sierra | La plaza del FPS | Caen granadas; sacos de arena, cajas y un dron sirven de plataformas |
-
 ## Esmash Total
 
 La cuarta opción de la pantalla «¿A qué jugamos?» mezcla los tres juegos en una sola competencia
@@ -80,8 +71,7 @@ CPU— juegan tres rondas seguidas y suman puntos (10 · 7 · 5 · 3; la final v
 1. **Carrera** en el Mercado del Sol (Kart, 150 cc, con objetos).
 2. **Combate** en la Sierra (FPS a 8 bajas o 3 minutos). El podio de la carrera da ventaja: el 1º empieza con
    2 bajas y 3 granadas, el 2º con 1 baja y 2 granadas.
-3. **Gran final**: pelea por vidas en la arena del Mercado, con los karts cruzando **y** las granadas cayendo.
-   Los dos primeros de la tabla llegan con 3 vidas y los otros dos con 2; el líder entra con el Golpe Final listo.
+3. **Gran final**: pelea por vidas en el Estadio. Los dos primeros de la tabla llegan con 3 vidas y los otros dos con 2; el líder entra con el Golpe Final listo.
 
 Entre rondas se muestra la tabla y la ventaja que te llevas a la siguiente. Por ahora es local; en una sala
 online se avisa y no se inicia.
@@ -99,7 +89,7 @@ y arpegios. La mezcla pasa por reverberación de sala, eco estéreo, compresor y
 - **La música sigue al juego.** En la última vuelta del Kart el tempo sube 7 %; en las peleas entra más
   percusión cuando alguien pasa de 100 % o queda en su última vida; en el FPS la mezcla se abre durante un
   tiroteo y se calma al explorar.
-- Catorce composiciones: las doce anteriores, «Plaza eléctrica» (arena Sierra) y «Tres en uno» (Esmash Total).
+- Trece composiciones: las doce anteriores y «Tres en uno» (Esmash Total).
   El tema del menú no cambió.
 
 ## Controles de Kart
@@ -294,11 +284,10 @@ Se respetan los ajustes de música/efectos, volumen general y atenuación de la 
 | Estadio | La última vuelta al sol | Samba | 125 |
 | Xochimilco | Canal de miel | Cumbia | 103 |
 | Pirámide | Cobre al amanecer | Relajado | 113 |
-| Mercado del Sol (pista y arena) | Domingo de groove | Cumbia | 119 |
+| Mercado del Sol (pista) | Domingo de groove | Cumbia | 119 |
 | Cañón de Fuego | Fuego de medianoche | Samba | 130 |
 | Cumbre Neón | Lluvia cromada | Synthwave | 123 |
 | FPS | Horizonte eléctrico | Synthwave | 112 |
-| Sierra (arena) | Plaza eléctrica | Funk | 118 |
 | Esmash Total | Tres en uno | Funk | 122 |
 
 ## Respuesta y movimiento
@@ -516,8 +505,7 @@ orientación y ruedas delanteras en los seis vehículos de las tres pistas.
 `node src/test/tstyle-total.cjs` comprueba la capa de estilo compartida (tinta y sombreado de caricatura en
 karts, cielo y árboles comunes), que los personajes del FPS conservan cabeza y colores sobre un cuerpo realista,
 los acabados de las armas, la primera persona del FPS (cámara en los ojos, cuerpo propio oculto), los números de daño, las
-recogidas con haz de luz, las fotos del mundo 3D usadas como fondo de las arenas Mercado y Sierra, sus peligros
-(karts y granadas), la dirección de la música y Esmash Total de punta a punta: reparto, carrera, ventajas en el
+recogidas con haz de luz, que las peleas conservan sus ocho escenarios pintados, la dirección de la música y Esmash Total de punta a punta: reparto, carrera, ventajas en el
 combate, vidas y Golpe Final en la final, puntos dobles, campeón y salida.
 
 `node src/test/tfps-real.cjs` comprueba el FPS realista: caricatura apagada solo dentro del FPS (y de vuelta al

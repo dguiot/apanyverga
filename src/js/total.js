@@ -60,11 +60,11 @@ const Total = {
   fight() {
     const devs = ShellUI.localDevices();
     const players = this.ids.map((id, i) => ({ port: i, char: id, dev: i < this.humans ? devs[i] : null, cpu: i < this.humans ? 0 : ShellUI.config.cpuLevel, remote: i < this.humans ? '' : null, team: i % 2, uid: null }));
-    APP.showVS({ players, stage: 'mercado', rules: { mode: 'stock', stocks: 3, time: 3, items: 2, teams: false, party: false, tournament: false }, party: null, total: true });
+    APP.showVS({ players, stage: 'stadium', rules: { mode: 'stock', stocks: 3, time: 3, items: 2, teams: false, party: false, tournament: false }, party: null, total: true });
   },
   // ventajas de la final: vidas según la tabla y Golpe Final para quien va primero
   dressFinal(battle) {
-    const R = this.ranks(); battle.stage.totalMix = true;
+    const R = this.ranks();
     for (const f of battle.fighters) { const k = R.place(f.port); f.stocks = this.STOCKS[k]; if (k === 0) f.finalReady = true; }
   },
   // ---------- cierre de ronda ----------
