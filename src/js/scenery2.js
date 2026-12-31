@@ -273,6 +273,81 @@ SCENERY.city = {
           x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(wx + 14, wy, 2, 26);
         }
       }
+      // estructura: la fachada deja de ser una cuadrícula plana
+      // climas de ventana y macetas en algunos marcos
+      for (let wy = s.y + 40; wy < s.y + s.h - 20; wy += 46) for (let wx = s.x + 24; wx < s.x + s.w - 30; wx += 52) {
+        const hv = hash2(wx | 0, wy | 0, idx + 50);
+        if (hv > 0.9) { const ag = x.createLinearGradient(0, wy + 26, 0, wy + 36); ag.addColorStop(0, '#9aa3b8'); ag.addColorStop(1, '#4a5266'); x.fillStyle = ag; x.fillRect(wx + 3, wy + 26, 24, 10); x.fillStyle = 'rgba(0,0,0,.35)'; for (let k = 5; k < 24; k += 4) x.fillRect(wx + 3 + k, wy + 28, 1.5, 6); x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(wx + 3, wy + 36, 24, 3); }
+        else if (hv > 0.86) { x.fillStyle = '#7a3e2c'; x.fillRect(wx + 4, wy + 25, 22, 6); x.fillStyle = '#2f6b3a'; for (let k = 0; k < 5; k++) { x.beginPath(); x.arc(wx + 7 + k * 4, wy + 23 - (k % 2) * 2, 3.4, 0, TAU); x.fill(); } x.fillStyle = '#e63946'; x.beginPath(); x.arc(wx + 12, wy + 20, 1.8, 0, TAU); x.arc(wx + 20, wy + 21, 1.8, 0, TAU); x.fill(); }
+      }
+      // pilastras cada cuatro ventanas
+      for (let px = s.x + 65 + 52 * 3; px < s.x + s.w - 40; px += 52 * 4) {
+        const pl = x.createLinearGradient(px - 15, 0, px + 15, 0);
+        pl.addColorStop(0, '#59627e'); pl.addColorStop(0.25, '#7a84a2'); pl.addColorStop(0.6, '#3d4560'); pl.addColorStop(1, '#1b2034');
+        x.fillStyle = pl; x.fillRect(px - 15, s.y + 14, 30, s.h - 14);
+        x.fillStyle = withAlpha(s.tint, 0.45); x.fillRect(px - 15, s.y + 14, 30, s.h - 14);
+        x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(px - 11, s.y + 14, 1.5, s.h - 14);
+        x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(px + 15, s.y + 14, 6, s.h - 14);
+      }
+      // cornisas cada cinco pisos (con la sombra que dejan abajo)
+      for (let f = 4, wy = s.y + 40 + 46 * 4; wy < s.y + s.h - 60; f += 5, wy += 46 * 5) {
+        const cy = wy - 15;
+        const cg = x.createLinearGradient(0, cy, 0, cy + 12); cg.addColorStop(0, '#9aa5c0'); cg.addColorStop(0.4, '#5d6782'); cg.addColorStop(1, '#262c40');
+        x.fillStyle = cg; x.fillRect(s.x - 4, cy, s.w + 8, 12);
+        x.fillStyle = withAlpha(s.tint, 0.35); x.fillRect(s.x - 4, cy, s.w + 8, 12);
+        x.fillStyle = 'rgba(255,255,255,.3)'; x.fillRect(s.x - 4, cy, s.w + 8, 1.2);
+        const sh = x.createLinearGradient(0, cy + 12, 0, cy + 30); sh.addColorStop(0, 'rgba(0,0,0,.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+        x.fillStyle = sh; x.fillRect(s.x, cy + 12, s.w, 18);
+      }
+      // escalera de emergencia en los edificios de los lados
+      if (idx) {
+        const ex = idx === 1 ? s.x + s.w - 250 : s.x + 100, ew = 150;
+        for (let k = 0, wy = s.y + 40 + 46; wy < s.y + s.h - 60; k++, wy += 92) {
+          const ly = wy + 30;
+          x.fillStyle = '#121624'; x.fillRect(ex, ly, ew, 4);
+          x.fillStyle = 'rgba(170,190,230,.28)'; x.fillRect(ex, ly, ew, 1);
+          x.strokeStyle = '#1a1f30'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(ex, ly - 16); x.lineTo(ex + ew, ly - 16);
+          for (let rx = ex; rx <= ex + ew; rx += 10) { x.moveTo(rx, ly - 16); x.lineTo(rx, ly); }
+          x.stroke();
+          // tramo de escalera al siguiente descanso
+          const up = k % 2 ? 1 : -1, x0 = up > 0 ? ex + 14 : ex + ew - 14, x1 = up > 0 ? ex + ew - 30 : ex + 30;
+          x.strokeStyle = '#151a28'; x.lineWidth = 3; x.beginPath(); x.moveTo(x0, ly + 2); x.lineTo(x1, ly + 92); x.stroke();
+          x.lineWidth = 1.2; x.beginPath(); for (let st = 0; st <= 10; st++) { const sx = lerp(x0, x1, st / 10), sy = lerp(ly + 2, ly + 92, st / 10); x.moveTo(sx - 6, sy); x.lineTo(sx + 6, sy); } x.stroke();
+        }
+        x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 2; x.beginPath(); x.moveTo(ex + 4, s.y + 60); x.lineTo(ex + 4, s.y + s.h); x.stroke();
+      }
+      // anuncio iluminado en el edificio principal
+      if (idx === 0) {
+        const bw = 360, bh = 150, bx = s.x + s.w / 2 - bw / 2, by = s.y + 74;
+        x.fillStyle = '#0d0f18'; x.fillRect(bx - 8, by - 8, bw + 16, bh + 16);
+        x.fillStyle = '#20263a'; x.fillRect(bx - 8, by + bh + 8, 8, 40); x.fillRect(bx + bw, by + bh + 8, 8, 40);
+        const bg = x.createLinearGradient(bx, by, bx + bw, by + bh); bg.addColorStop(0, '#e63946'); bg.addColorStop(0.55, '#9b1d3a'); bg.addColorStop(1, '#3a0d2a');
+        x.fillStyle = bg; x.fillRect(bx, by, bw, bh);
+        // rayos de fondo
+        x.save(); x.beginPath(); x.rect(bx, by, bw, bh); x.clip();
+        x.fillStyle = 'rgba(255,210,63,.16)'; for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; x.beginPath(); x.moveTo(bx + 90, by + bh / 2); x.lineTo(bx + 90 + Math.cos(a) * 400, by + bh / 2 + Math.sin(a) * 400); x.lineTo(bx + 90 + Math.cos(a + 0.22) * 400, by + bh / 2 + Math.sin(a + 0.22) * 400); x.closePath(); x.fill(); }
+        // máscara de luchador
+        const mx = bx + 90, my = by + bh / 2 + 4;
+        x.fillStyle = '#10131a'; x.beginPath(); x.ellipse(mx, my, 50, 60, 0, 0, TAU); x.fill();
+        x.fillStyle = '#ffd23f'; x.beginPath(); x.ellipse(mx, my, 46, 56, 0, 0, TAU); x.fill();
+        x.fillStyle = '#2a6fdb'; x.beginPath(); x.moveTo(mx, my - 56); x.quadraticCurveTo(mx + 40, my - 30, mx + 30, my + 10); x.lineTo(mx, my - 6); x.lineTo(mx - 30, my + 10); x.quadraticCurveTo(mx - 40, my - 30, mx, my - 56); x.fill();
+        x.fillStyle = '#fff'; for (const sd of [-1, 1]) { x.beginPath(); x.ellipse(mx + sd * 17, my - 8, 13, 8, sd * -0.35, 0, TAU); x.fill(); }
+        x.fillStyle = '#10131a'; for (const sd of [-1, 1]) { x.beginPath(); x.arc(mx + sd * 17, my - 8, 4, 0, TAU); x.fill(); }
+        x.fillStyle = '#e63946'; x.beginPath(); x.ellipse(mx, my + 26, 14, 8, 0, 0, TAU); x.fill();
+        x.restore();
+        x.textAlign = 'left'; x.textBaseline = 'middle';
+        x.font = `900 40px ${FONT_DISPLAY}`; x.fillStyle = '#10131a'; x.fillText('LUCHA', bx + 162, by + 44); x.fillStyle = '#fff6d8'; x.fillText('LUCHA', bx + 159, by + 41);
+        x.font = `900 40px ${FONT_DISPLAY}`; x.fillStyle = '#10131a'; x.fillText('LIBRE', bx + 162, by + 86); x.fillStyle = '#ffd23f'; x.fillText('LIBRE', bx + 159, by + 83);
+        x.font = `700 17px ${FONT_DISPLAY}`; x.fillStyle = '#fff6d8'; x.fillText('HOY · 8 PM · AZOTEA', bx + 160, by + 122);
+        x.fillStyle = 'rgba(255,255,255,.16)'; x.fillRect(bx, by, bw, 3);
+        // focos que lo alumbran
+        for (let k = 0; k < 4; k++) { const fx = bx + 40 + k * 93; x.fillStyle = '#2a3046'; x.fillRect(fx - 7, by + bh + 8, 14, 7); }
+      }
+      // aire de la noche: la fachada se hunde hacia la calle y la neblina de neón sube
+      const dg = x.createLinearGradient(0, s.y + 160, 0, s.y + s.h); dg.addColorStop(0, 'rgba(8,6,22,0)'); dg.addColorStop(0.7, 'rgba(8,6,22,.42)'); dg.addColorStop(1, 'rgba(60,20,70,.5)');
+      x.fillStyle = dg; x.fillRect(s.x - 6, s.y + 160, s.w + 12, s.h - 160);
+      // escurrimientos de lluvia en el concreto
+      { const rr = srand(700 + idx); x.fillStyle = 'rgba(190,210,255,.06)'; for (let k = 0; k < 70; k++) x.fillRect(s.x + rr() * s.w, s.y + 14 + rr() * s.h * 0.8, 1, 30 + rr() * 140); }
       // pretil con remate, equipo en la azotea
       const pg = x.createLinearGradient(0, s.y, 0, s.y + 14); pg.addColorStop(0, '#6b7690'); pg.addColorStop(1, '#2c3346');
       x.fillStyle = pg; x.fillRect(s.x - 6, s.y, s.w + 12, 14);
@@ -408,7 +483,29 @@ SCENERY.city = {
       c.fillStyle = 'rgba(72,202,228,.2)'; c.fillRect(-1550, 480, 3100, 160);
     }
   },
-  drawFG() {},
+  drawFG(c) {
+    const t = this.t;
+    // luz de los focos del anuncio sobre la fachada
+    const m = this.solids[0];
+    for (let k = 0; k < 4; k++) ART.drawGlow(c, m.x + m.w / 2 - 140 + k * 93, m.y + 74 + 150, 70, '#fff2c8', 0.22);
+    // lluvia cercana, delante de los peleadores
+    c.strokeStyle = 'rgba(190,210,255,.26)'; c.lineWidth = 1.4; c.beginPath();
+    for (let i = 0; i < 110; i++) { const x = -1700 + ((hash1(i, 5) * 3400 + t * 5) % 3400), y = -1250 + ((hash1(i, 6) * 1950 + t * 24) % 1950); c.moveTo(x, y); c.lineTo(x - 5, y + 28); }
+    c.stroke();
+    // salpicaduras en las azoteas
+    for (const s of this.solids.slice(0, 3)) for (let i = 0; i < 9; i++) {
+      const per = 34 + (i * 13) % 26, cyc = Math.floor((t + i * 17) / per), k = ((t + i * 17) % per) / per;
+      const sx = s.x + 20 + hash1(i * 31 + cyc, s.x | 0) * (s.w - 40);
+      c.strokeStyle = `rgba(200,220,255,${0.55 * (1 - k)})`; c.lineWidth = 1.2;
+      c.beginPath(); c.ellipse(sx, s.y - 0.5, 2 + k * 11, 0.8 + k * 2.6, 0, Math.PI, TAU); c.stroke();
+    }
+    // vapor del clima de la azotea
+    for (const s of this.solids.slice(0, 3)) for (let i = 0; i < 4; i++) {
+      const k = ((t * 0.6 + i * 40) % 160) / 160, px = s.x + 70 + Math.sin(t * 0.01 + i) * 10 + k * 30, py = s.y - 30 - k * 140;
+      c.globalAlpha = 0.35 * Math.sin(k * Math.PI); c.drawImage(ART.puff('#b8c2e0'), px - 30 - k * 30, py - 30 - k * 30, 60 + k * 60, 60 + k * 60);
+    }
+    c.globalAlpha = 1;
+  },
 };
 
 // ================================================================

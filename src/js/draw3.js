@@ -454,8 +454,9 @@ drawGarment2 = function (c, L, cw, ww, T) {
 
 // ---------- colas nuevas ----------
 // geometría de la cola (también la usan las áreas de golpe del coletazo)
-function tailGeom(L, pose, hx, hy) {
-  const T = L.tail, dino = T.kind === 'dino', axo = T.kind === 'axo', t = typeof performance !== 'undefined' ? performance.now() : 0;
+// clock: el meneo de la cola es solo de dibujo; la simulación (dónde pega la cola) la mide quieta (clock = 0)
+function tailGeom(L, pose, hx, hy, clock) {
+  const T = L.tail, dino = T.kind === 'dino', axo = T.kind === 'axo', t = clock !== undefined ? clock : typeof performance !== 'undefined' ? performance.now() : 0;
   const len = dino ? 78 : axo ? 58 : 50;
   const base = dino ? -0.32 : axo ? -0.15 : -0.35;
   const a = Math.PI + base + (pose.lean || 0) * 0.65 + (pose.tail || 0) + Math.sin(t / (dino ? 420 : 300)) * 0.05;
@@ -590,7 +591,7 @@ function drawFx2(c, p, k, a) {
       break;
     }
     case 'drop': {
-      c.fillStyle = '#a9def9';
+      c.fillStyle = p.col || '#a9def9';
       for (let i = 0; i < 5; i++) { const ang = -Math.PI / 2 + (i - 2) * 0.5, d = 6 + k * 26, x = p.x + Math.cos(ang) * d, y = p.y + Math.sin(ang) * d + k * k * 20; c.beginPath(); c.arc(x, y, 3 * a + 1, 0, TAU); c.fill(); }
       break;
     }

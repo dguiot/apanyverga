@@ -128,7 +128,7 @@ class Fighter {
           // la dirección que sigue apretada después de un golpe o de aterrizar sigue corriendo
           // (con teclado siempre: no hay "medio stick" para caminar)
           if (Math.abs(c.x) > 0.5 && (c.digital || (this.resumeRun && Math.abs(c.x) > 0.8) || (c.fullX || 0) >= 8)) {
-            this.resumeRun = false; this.face = sign(c.x); this.setState('run'); this.vx = approach(this.vx, this.face * ch.run * 0.75, 4); return;
+            this.resumeRun = false; this.face = sign(c.x); this.setState('run'); this.vx = approach(this.vx, this.face * ch.run * 0.75, 2.4); return;
           }
           if (this.state !== 'walk') this.setState('walk');
           this.face = sign(c.x);
@@ -222,7 +222,7 @@ class Fighter {
         break;
       case 'dodge': {
         const d = this.dodge;
-        this.vx = d.dir ? d.dir * (this.sf >= 3 && this.sf <= 18 ? 7 : 1) : 0;
+        this.vx = d.dir ? d.dir * rollSpeed(this.sf, d.dur) : 0; // arranca y frena suave
         if (this.sf === d.dur) { if (d.dir && d.dir === this.face) this.face = -this.face; this.setState('idle'); }
         break;
       }
@@ -540,7 +540,7 @@ class Fighter {
       if (m.f > d._lastHit + 3) {
         // combos: pasado el golpe, el siguiente ataque, salto, escudo o carrera salen de inmediato
         if (!d.jab || !c.buffered('attack')) { const prevMove = this.move; if (this.groundActions()) { if (this.move !== prevMove) return; return; } }
-        if (Math.abs(c.x) > 0.5 && m.f > d._lastHit + 5) { this.move = null; this.face = sign(c.x); this.setState('run'); this.vx = approach(this.vx, this.face * this.ch.run * 0.75, 4); return; }
+        if (Math.abs(c.x) > 0.5 && m.f > d._lastHit + 5) { this.move = null; this.face = sign(c.x); this.setState('run'); this.vx = approach(this.vx, this.face * this.ch.run * 0.75, 2.4); return; }
       }
     }
     if (!this.grounded && d.air && d.hits && m.f > d._lastHit + 5 && !m.v.cancelled) {
@@ -782,7 +782,7 @@ class Fighter {
     }
     if (this.grounded) {
       if (['idle', 'crouch', 'land', 'shield', 'dizzy', 'down', 'holding'].includes(this.state)) this.vx = approach(this.vx, 0, this.tr());
-      else if (this.state === 'attack') this.vx = approach(this.vx, 0, this.tr() * (this.move && this.move.def.dashAtk ? 0.3 : 0.8));
+      else if (this.state === 'attack') this.vx = approach(this.vx, 0, this.tr() * attackGrip(this)); // entra deslizando y se planta al pegar
       if (this.state === 'hitstun') this.vx = approach(this.vx, 0, 0.5);
     }
     let nx = this.x + this.vx + this.lx, ny = this.y + this.vy + this.ly;
@@ -845,7 +845,7 @@ class Fighter {
     this.grounded = true; this.surface = so; this.vy = 0; this.fastFall = false;
     this.jumps = this.ch.jumps - 1; this.airUsed = {};
     if (this.state === 'hitstun') {
-      if (this.tumble && this.ly > 5) { this.ly = -this.ly * 0.55; this.grounded = false; this.surface = null; spawnFx('boom', this.x, this.y, { r: 50 }); return; }
+      if (this.tumble && this.ly > 5) { this.ly = -this.ly * bodyOf(this).bounce; this.grounded = false; this.surface = null; spawnFx('boom', this.x, this.y, { r: 50 }); return; }
       if (this.tumble) {
         const auto = abil(this).autoTech;
         if (this.ctrl.buffered('shield', 10) || auto) {
@@ -936,7 +936,7 @@ class Fighter {
         if (this.stretch > 0) sq = -0.08 * this.stretch;
         k = this.flipT > 0 ? 0.5 : 0.3; break;
       case 'helpless': tgt = mkPose(Object.assign({}, POSES.fall, { face: 'sad' })); break;
-      case 'hitstun': tgt = mkPose(Object.assign({}, POSES[this.hurtPose] || POSES.hurt, { rot: this.tumble ? (this.pose.rot || 0) + 0.35 * -this.face * sign(this.lx || 1) : 0 })); k = 0.6; break;
+      case 'hitstun': tgt = mkPose(Object.assign({}, POSES[this.hurtPose] || POSES.hurt, { rot: this.tumble ? (this.pose.rot || 0) + 0.35 * bodyOf(this).spin * clamp(Math.hypot(this.lx, this.ly) / 16, 0.55, 1.5) * -this.face * sign(this.lx || 1) : 0 })); k = 0.6; break;
       case 'down': tgt = mkPose({ rot: -Math.PI / 2, pivot: -14, face: 'ko', grounded: false, legF: [0.1, 0], legB: [-0.1, 0], armF: [2.9, 0.2], armB: [2.6, 0.2] }); break;
       case 'shield': tgt = POSES.shield; sq = 0.04; break;
       case 'dizzy': tgt = mkPose(Object.assign({}, POSES.dizzy, { rot: Math.sin(t * 6) * 0.15 })); break;
@@ -953,16 +953,17 @@ class Fighter {
     }
     // con un arma en la mano se carga al hombro al moverse
     if (this.item && ITEM_DEFS[this.item.type].kind === 'weapon' && ['walk', 'run', 'dash', 'brake', 'turn', 'air', 'crouch'].includes(this.state)) tgt = Object.assign({}, tgt, { armF: [2.35, 1.3] });
-    const rot = tgt.rot;
-    this.pose = blendPose(this.pose, tgt, k);
+    const rot = tgt.rot, prevRot = this.pose.rot || 0;
+    this.pose = PoseMotion.step(this, tgt, k); // resortes: sin saltos entre estados (fight-motion.js)
+    this.pose.rot = prevRot;
     if (this.state === 'air' && this.flipT > 0) this.pose.rot = (1 - this.flipT / FLIP_T) * TAU; // voltereta hacia delante
     else this.pose.rot = (this.state === 'hitstun' && this.tumble) || this.state === 'down' || this.state === 'dodge' || this.state === 'airdodge' || (this.state === 'attack' && rot) ? rot : lerp(this.pose.rot, 0, 0.3);
     this.pose.face = this.flinch > 6 ? 'hurt' : tgt.face;
     this.pose.grounded = tgt.grounded; this.pose.pivot = tgt.pivot;
     if (this.state === 'attack' && this.move && this.move.charging) this.pose.bodyY = (this.pose.bodyY || 0) + Math.sin(this.move.ct) * 1.5;
     // aplastar al caer y al agacharse para saltar; estirar al despegar
-    this.sq = lerp(this.sq || 0, sq, 0.45);
-    this.pose.sx = 1 + this.sq * 0.6; this.pose.sy = 1 - this.sq;
+    const sqT = PoseMotion.squash(this, sq); // cada cuerpo se aplasta y rebota a su manera
+    this.pose.sx = 1 + sqT * 0.6; this.pose.sy = 1 - sqT;
     if (!BATTLE.resim) recordSwoosh(this);
   }
 

@@ -14,7 +14,7 @@
 // ============================================================
 const Band = {
   // estilo por tema (los que no aparecen usan disco)
-  STYLE: { temple: 'chill', volcano: 'samba', ship: 'cumbia', space: 'synth', city: 'funk', stadium: 'samba', xochi: 'cumbia', pyramid: 'chill', mercado: 'cumbia', volcan: 'samba', neon: 'synth', aurora: 'synth', sierra: 'funk', total: 'funk' },
+  STYLE: { temple: 'chill', volcano: 'samba', ship: 'cumbia', space: 'synth', city: 'funk', stadium: 'samba', xochi: 'cumbia', pyramid: 'chill', mercado: 'cumbia', volcan: 'samba', neon: 'synth', aurora: 'synth', total: 'funk' },
   // ritmos de la melodía: pasos (semicorcheas) dentro de una frase de dos compases
   RHYTHM: {
     cumbia: [0, 3, 6, 8, 12, 14, 16, 19, 22, 24, 28], disco: [0, 4, 6, 8, 11, 14, 16, 20, 22, 24, 27], funk: [0, 3, 4, 6, 10, 12, 16, 19, 20, 22, 26, 28],
@@ -266,5 +266,3 @@ const Band = {
   };
 }
 // La arena de la Sierra tiene su propia versión del tema del FPS (otra tonalidad, melodía invertida).
-STAGE_SCORE.sierra = { ...STAGE_SCORE.aurora, title: 'Plaza eléctrica', bpm: 118, key: 1, melody: STAGE_SCORE.aurora.melody.slice().reverse(), energy: .85 };
-KartMusic.themes.sierra = { bpm: 118, key: 1, lead: .7 };

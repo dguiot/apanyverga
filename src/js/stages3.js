@@ -21,7 +21,19 @@ function drawTrajinera(c, x, y, w, name, seed, opt = {}) {
     const lx = t => t === 0 ? x - 6 : x0, rx = t => t === cols.length - 1 ? x + w + 6 : x1;
     c.moveTo(lx(i), y); c.lineTo(rx(i), y); c.lineTo(i === cols.length - 1 ? x + w - 16 : x1, y + hullH); c.lineTo(i === 0 ? x + 16 : x0, y + hullH); c.closePath(); c.fill();
   }
+  // tablones del casco, curva con luz y sombra, y línea de flotación
+  c.save(); c.beginPath(); c.moveTo(x - 10, y - 2); c.lineTo(x + w + 10, y - 2); c.lineTo(x + w - 14, y + hullH + 2); c.lineTo(x + 14, y + hullH + 2); c.closePath(); c.clip();
+  c.strokeStyle = 'rgba(40,20,10,.3)'; c.lineWidth = 1; c.beginPath();
+  for (let py = y + 8; py < y + hullH; py += 8) { const ins = (py - y) * 0.63; c.moveTo(x - 8 + ins, py); c.lineTo(x + w + 8 - ins, py); }
+  for (let px = x + 24; px < x + w - 10; px += 46) { const py = y + 8 + ((px / 46 | 0) % 4) * 8; c.moveTo(px, py - 8); c.lineTo(px, py); }
+  c.stroke();
+  const hs = c.createLinearGradient(x, 0, x + w, 0); hs.addColorStop(0, 'rgba(0,0,0,.26)'); hs.addColorStop(0.18, 'rgba(255,240,210,.08)'); hs.addColorStop(0.7, 'rgba(0,0,0,0)'); hs.addColorStop(1, 'rgba(0,0,0,.32)');
+  c.fillStyle = hs; c.fillRect(x - 10, y - 2, w + 20, hullH + 4);
+  c.fillStyle = 'rgba(14,34,44,.5)'; c.fillRect(x - 10, y + hullH - 3, w + 20, 6);
+  c.restore();
   c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(x - 6, y + 2, w + 12, 3);
+  // cenefa de puntitos blancos pintada bajo la borda
+  c.fillStyle = 'rgba(255,248,230,.75)'; for (let px = x; px < x + w; px += 9) c.fillRect(px, y + 7, 2.4, 2.4);
   c.fillStyle = '#f4efe8'; c.fillRect(x - 8, y - 4, w + 16, 5);
   // flores pintadas en el casco
   for (let i = 0; i < Math.floor(w / 60); i++) { const fx = x + 30 + i * 60 + r() * 10, fy = y + hullH * 0.55; for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; c.fillStyle = '#fff3c4'; c.beginPath(); c.arc(fx + Math.cos(a) * 4, fy + Math.sin(a) * 4, 3, 0, TAU); c.fill(); } c.fillStyle = '#e63946'; c.beginPath(); c.arc(fx, fy, 2.5, 0, TAU); c.fill(); }
@@ -33,6 +45,21 @@ function drawTrajinera(c, x, y, w, name, seed, opt = {}) {
   const rg = c.createLinearGradient(0, roofY, 0, roofY + 14); rg.addColorStop(0, '#f6d365'); rg.addColorStop(1, '#c9851c');
   c.fillStyle = rg; roundRect(c, x + 8, roofY, w - 16, 14, 3); c.fill();
   for (let i = 0; i < (w - 16) / 22; i++) { c.fillStyle = cols[i % cols.length]; c.beginPath(); c.moveTo(x + 8 + i * 22, roofY + 14); c.lineTo(x + 19 + i * 22, roofY + 26); c.lineTo(x + 30 + i * 22, roofY + 14); c.closePath(); c.fill(); }
+  // papel picado colgado entre los postes
+  if (name && !opt.noPicado) {
+    for (let row = 0; row < 2; row++) {
+      const ry = roofY + 30 + row * 30, sag = 9 + row * 3, x0 = x + 34, span = w - 72, n = Math.max(3, Math.floor(span / 21));
+      c.strokeStyle = 'rgba(30,20,10,.55)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x0, ry); c.quadraticCurveTo(x0 + span / 2, ry + sag * 2, x0 + span, ry); c.stroke();
+      for (let i = 0; i <= n; i++) {
+        const tt = i / n, fx = x0 + span * tt, fy = ry + 4 * sag * tt * (1 - tt), sway = Math.sin(i * 1.7 + row) * 1.5;
+        c.fillStyle = withAlpha(cols[(i + row * 2) % cols.length], 0.92);
+        c.beginPath(); c.moveTo(fx - 7, fy); c.lineTo(fx + 7, fy); c.lineTo(fx + 7 + sway, fy + 13);
+        for (let z = 0; z < 4; z++) c.lineTo(fx + 7 + sway - (z + 0.5) * 3.5, fy + (z % 2 ? 13 : 16));
+        c.lineTo(fx - 7 + sway, fy + 13); c.closePath(); c.fill();
+        c.fillStyle = 'rgba(255,255,255,.45)'; c.fillRect(fx - 3 + sway * 0.5, fy + 4, 2, 2); c.fillRect(fx + 1 + sway * 0.5, fy + 7, 2, 2);
+      }
+    }
+  }
   // arco de flores con el nombre
   if (name) {
     const ax = x + w / 2, ay = roofY - 20;
@@ -56,7 +83,7 @@ STAGE_DEFS.xochi = () => {
       surf(690, 12, 250, 14, { plat: 1, side: 2, move: (t, s) => [s.bx - Math.sin(t * 0.0045) * 170, s.by + Math.sin(t * 0.03 + 2) * 4] }),
     ],
     light: { dir: [0.8, -0.6], rim: '#ffcf9a', rimA: 0.6, shade: 'rgba(40,30,70,.32)', amb: 'rgba(255,170,120,.05)' },
-    grade: { bloom: 0.2, bloomPow: 3, top: 'rgba(40,80,150,.25)', bottom: 'rgba(120,70,60,.2)', vig: 0.55 },
+    grade: { bloom: 0.12, bloomPow: 4, top: 'rgba(40,80,190,.34)', bottom: 'rgba(255,130,60,.22)', vig: 0.52 },
     nextSplash: 780, axo: null,
     update() {
       // el ajolote gigante sale del agua y avienta una ola por la cubierta
@@ -91,7 +118,7 @@ STAGE_DEFS.xochi = () => {
         x.beginPath(); x.moveTo(705, 283); x.lineTo(760, 250); x.quadraticCurveTo(800, 232, 840, 250); x.lineTo(895, 285); x.lineTo(850, 300); x.lineTo(820, 280); x.lineTo(790, 305); x.lineTo(760, 285); x.lineTo(730, 300); x.closePath(); x.fill();
         x.beginPath(); x.moveTo(1250, 340); x.quadraticCurveTo(1360, 312, 1450, 312); x.quadraticCurveTo(1560, 305, 1680, 338); x.lineTo(1600, 350); x.lineTo(1520, 336); x.lineTo(1440, 352); x.lineTo(1360, 338); x.closePath(); x.fill();
         x.fillStyle = 'rgba(230,230,240,.5)'; x.beginPath(); x.ellipse(800, 220, 40, 14, -0.2, 0, TAU); x.fill();
-        const hz2 = x.createLinearGradient(0, 380, 0, 560); hz2.addColorStop(0, 'rgba(250,215,180,0)'); hz2.addColorStop(1, 'rgba(250,215,180,.85)');
+        const hz2 = x.createLinearGradient(0, 380, 0, 560); hz2.addColorStop(0, 'rgba(250,215,180,0)'); hz2.addColorStop(1, 'rgba(250,210,175,.62)');
         x.fillStyle = hz2; x.fillRect(0, 380, w, 340);
       });
       ART.drawLayer(c, volc, cam, 0.03, 0);
@@ -117,6 +144,18 @@ STAGE_DEFS.xochi = () => {
         for (let i = 0; i < 6; i++) { x.save(); x.translate(80 + i * 430, 520); x.scale(0.5, 0.5); drawTrajinera(x, 0, 0, 520, names[i], 60 + i, { roofH: 150 }); x.restore(); }
       });
       ART.drawLayer(c, moored, cam, 0.12, 10);
+      // una trajinera con músicos cruza el canal a lo lejos
+      { const per = 5200, k = (t % per) / per, dir = Math.floor(t / per) % 2 ? -1 : 1, bx = dir > 0 ? lerp(-500, W + 300, k) : lerp(W + 300, -500, k), by = H * 0.79 - cam.y * 0.08 + Math.sin(t * 0.03) * 1.5;
+        c.save(); c.translate(bx - cam.x * 0.14, by); c.scale(0.34, 0.34); drawTrajinera(c, 0, 0, 520, 'MARIACHI', 77, { roofH: 150, noPicado: true });
+        c.fillStyle = '#10131a'; for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(90 + i * 100, -40, 12, 0, TAU); c.fill(); c.fillRect(80 + i * 100, -30, 20, 30); c.beginPath(); c.ellipse(90 + i * 100, -50, 26, 6, 0, 0, TAU); c.fill(); }
+        c.restore(); }
+      // garzas blancas que cruzan el cielo
+      for (let i = 0; i < 3; i++) {
+        const per = 2400 + i * 700, k = ((t + i * 900) % per) / per, gx = lerp(-80, W + 80, k), gy = H * (0.2 + i * 0.07) + Math.sin(k * 9 + i) * 12, fl = Math.sin(t * 0.18 + i * 2);
+        c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 2.2; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(gx - 12, gy - fl * 7); c.quadraticCurveTo(gx - 5, gy - 3 - fl * 3, gx, gy); c.quadraticCurveTo(gx + 5, gy - 3 - fl * 3, gx + 12, gy - fl * 7); c.stroke();
+        c.beginPath(); c.moveTo(gx, gy); c.lineTo(gx + 9, gy + 1); c.stroke();
+      }
       // brillos del sol en el agua
       c.save(); c.globalCompositeOperation = 'lighter';
       for (let i = 0; i < 24; i++) { const x = (i * 97 + t * 0.6) % W, y = H * 0.78 + (i % 6) * 14 - cam.y * 0.05; c.fillStyle = `rgba(255,230,180,${0.12 + 0.1 * Math.sin(t * 0.08 + i)})`; c.fillRect(x, y, 22 + (i % 3) * 8, 2); }
@@ -126,12 +165,18 @@ STAGE_DEFS.xochi = () => {
       const t = this.t, s = this.solids[0], dy = s.y - s.by;
       // agua del canal (debajo de todo)
       const wy = 46;
-      const wg = c.createLinearGradient(0, wy, 0, 900); wg.addColorStop(0, '#5f94ad'); wg.addColorStop(0.4, '#3e6f82'); wg.addColorStop(1, '#1d3b47');
+      const wg = c.createLinearGradient(0, wy, 0, 700); wg.addColorStop(0, '#5a9a98'); wg.addColorStop(0.25, '#3a7472'); wg.addColorStop(0.6, '#1f4a4c'); wg.addColorStop(1, '#0f2a2e');
       c.fillStyle = wg; c.fillRect(-2600, wy, 5200, 1000);
       // reflejo de la trajinera
       c.save(); c.globalAlpha = 0.22; c.translate(0, wy * 2 + 40); c.scale(1, -0.55); drawTrajinera(c, s.x, 20, s.w, null, 5); c.restore();
+      { const fg = c.createLinearGradient(0, wy, 0, wy + 150); fg.addColorStop(0, 'rgba(58,116,114,.12)'); fg.addColorStop(0.45, 'rgba(45,98,98,.6)'); fg.addColorStop(1, 'rgba(31,74,76,.92)'); c.fillStyle = fg; c.fillRect(-2600, wy + 4, 5200, 150); }
       c.strokeStyle = 'rgba(230,248,255,.35)'; c.lineWidth = 2;
       for (let i = 0; i < 26; i++) { const x = -2400 + ((i * 197 + t * 0.8) % 4800), y = wy + 10 + (i % 7) * 18; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 20, y - 3, x + 40, y); c.stroke(); }
+      // reflejo del cielo cálido en la superficie y destellos del sol
+      { const rg = c.createLinearGradient(0, wy, 0, wy + 90); rg.addColorStop(0, 'rgba(255,214,170,.28)'); rg.addColorStop(1, 'rgba(255,214,170,0)'); c.fillStyle = rg; c.fillRect(-2600, wy, 5200, 90);
+        c.save(); c.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 40; i++) { const gx = -2000 + hash1(i, 11) * 4000 + Math.sin(t * 0.02 + i) * 14, gy = wy + 6 + hash1(i, 12) * 120, a = 0.25 + 0.25 * Math.sin(t * 0.09 + i * 2.3); if (a > 0.2) { c.fillStyle = `rgba(255,236,200,${a})`; c.fillRect(gx, gy, 18 + (i % 4) * 10, 1.6); } }
+        c.restore(); }
       // lirios y flores de cempasúchil flotando
       for (let i = 0; i < 16; i++) { const x = -1800 + ((i * 263 + t * 0.35) % 3600), y = wy + 16 + (i % 5) * 26; c.fillStyle = '#2d6a4f'; c.beginPath(); c.ellipse(x, y, 16, 5, 0, 0.3, TAU); c.fill(); if (i % 3 === 0) { c.fillStyle = '#ff9f1c'; c.beginPath(); c.arc(x + 4, y - 3, 4, 0, TAU); c.fill(); } }
       // ajolote gigante
@@ -159,6 +204,12 @@ STAGE_DEFS.xochi = () => {
       c.fillStyle = '#f4efe8'; c.fillRect(-118, deckY - 42, 236, 4);
       for (const [fx, col] of [[-70, '#e63946'], [-20, '#f4a300'], [40, '#2dc653'], [80, '#8a5a36']]) { c.fillStyle = col; c.beginPath(); c.ellipse(fx, deckY - 46, 12, 5, 0, 0, TAU); c.fill(); }
       c.restore();
+      // sombra del techo sobre la cubierta y espuma donde el casco toca el agua
+      { const sg = c.createLinearGradient(0, s.y - 60, 0, s.y); sg.addColorStop(0, 'rgba(30,20,40,0)'); sg.addColorStop(1, 'rgba(30,20,40,.18)'); c.fillStyle = sg; c.fillRect(s.x + 20, s.y - 60, s.w - 40, 60); }
+      c.strokeStyle = 'rgba(240,252,255,.7)'; c.lineWidth = 2;
+      for (const hb of [{ x0: s.x + 10, x1: s.x + s.w - 10 }, ...this.plats.filter(p => p.side).map(p => ({ x0: p.x + 8, x1: p.x + p.w - 8 }))]) {
+        c.beginPath(); for (let xx = hb.x0; xx <= hb.x1; xx += 10) { const yy = wy + 1 + Math.sin(xx * 0.08 + t * 0.12) * 1.5; xx === hb.x0 ? c.moveTo(xx, yy) : c.lineTo(xx, yy); } c.stroke();
+      }
     },
     drawFG(c) {
       // tules en la orilla de enfrente
@@ -168,6 +219,13 @@ STAGE_DEFS.xochi = () => {
         c.strokeStyle = i % 2 ? '#3f6b3a' : '#5d8a44'; c.lineWidth = 4; c.lineCap = 'round';
         c.beginPath(); c.moveTo(x, 120); c.quadraticCurveTo(x + sway * 0.5, 120 - h * 0.6, x + sway, 120 - h); c.stroke();
         if (i % 4 === 0) { c.fillStyle = '#6b4226'; c.beginPath(); c.ellipse(x + sway, 120 - h - 10, 4, 12, 0, 0, TAU); c.fill(); }
+      }
+      // lirios y flores flotando muy cerca, en el agua de enfrente
+      for (let i = 0; i < 12; i++) {
+        const x = -1500 + ((i * 271 + t * 0.25) % 3000), y = 150 + (i % 4) * 34 + Math.sin(t * 0.03 + i) * 2;
+        c.fillStyle = 'rgba(10,30,30,.25)'; c.beginPath(); c.ellipse(x + 3, y + 4, 26, 7, 0, 0, TAU); c.fill();
+        c.fillStyle = i % 2 ? '#2d6a4f' : '#40916c'; c.beginPath(); c.ellipse(x, y, 26, 8, 0, 0.35, TAU); c.lineTo(x, y); c.fill();
+        if (i % 3 !== 1) { const fc = i % 3 ? '#ff9f1c' : '#ff70a6'; c.fillStyle = fc; c.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, px = x + 6 + Math.cos(a) * 5, py = y - 4 + Math.sin(a) * 2.5; c.moveTo(px + 4.5, py); c.ellipse(px, py, 4.5, 3, 0, 0, TAU); } c.fill(); c.fillStyle = '#ffe066'; c.beginPath(); c.arc(x + 6, y - 4, 2.6, 0, TAU); c.fill(); }
       }
     },
   };
@@ -190,7 +248,7 @@ STAGE_DEFS.pyramid = () => {
     solids: tiers,
     plats: [surf(-165, -385, 330, 14, { plat: 1, roof: 1 }), slab(-1330, 40, 0), slab(1140, 40, 2), slab(-860, -170, 1), slab(670, -170, 3)],
     light: { dir: [-0.75, -0.66], rim: '#fff1c8', rimA: 0.7, shade: 'rgba(60,40,30,.34)', amb: 'rgba(255,200,140,.05)' },
-    grade: { bloom: 0.22, bloomPow: 3, top: 'rgba(40,90,170,.2)', bottom: 'rgba(160,90,40,.22)', vig: 0.5 },
+    grade: { bloom: 0.13, bloomPow: 4, top: 'rgba(20,60,170,.32)', bottom: 'rgba(190,90,30,.28)', vig: 0.56 },
     nextSerp: 900, serp: null,
     update() {
       // Quetzalcóatl cruza a la altura de una terraza
@@ -217,12 +275,18 @@ STAGE_DEFS.pyramid = () => {
     drawBG(c, cam) {
       const t = this.t;
       const g = c.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#2f6fb3'); g.addColorStop(0.45, '#7fb2dc'); g.addColorStop(0.75, '#f0d7a6'); g.addColorStop(1, '#f7e3bb');
+      g.addColorStop(0, '#174f99'); g.addColorStop(0.42, '#5f9fd6'); g.addColorStop(0.74, '#e9c890'); g.addColorStop(1, '#f2d9a8');
       c.fillStyle = g; c.fillRect(0, 0, W, H);
       if (this.serp) { c.fillStyle = 'rgba(20,40,60,.12)'; c.fillRect(0, 0, W, H); }
       ART.drawGlow(c, W * 0.18, H * 0.16, 460, '#ffe0a0', 0.5); ART.drawGlow(c, W * 0.18, H * 0.16, 130, '#fffbe8', 0.95);
       c.fillStyle = '#fffdf4'; c.beginPath(); c.arc(W * 0.18, H * 0.16, 30, 0, TAU); c.fill();
       SC.rays(c, W * 0.18, H * 0.16, 8, 900, '#fff0c0', t, 0.05, 0.12);
+      // zopilotes que planean en círculos
+      for (let i = 0; i < 4; i++) {
+        const a = t * (0.006 + i * 0.0013) + i * 1.6, bx = W * (0.55 + 0.12 * i) + Math.cos(a) * (60 + i * 20) - cam.x * 0.02, by = H * (0.16 + 0.05 * (i % 2)) + Math.sin(a) * 22 - cam.y * 0.02, fl = Math.sin(t * 0.06 + i) * 0.25;
+        c.strokeStyle = 'rgba(30,24,30,.7)'; c.lineWidth = 2.4; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(bx - 14, by - 2 - fl * 6); c.quadraticCurveTo(bx - 6, by - 6, bx, by); c.quadraticCurveTo(bx + 6, by - 6, bx + 14, by - 2 - fl * 6); c.stroke();
+      }
       // sierra lejana
       const far = ART.layer('pyr-far', 2200, 720, (x, w) => {
         x.fillStyle = '#9fb3c8'; ART.ridge(x, w, 470, 150, 13, 380, 6, true); x.fill();
@@ -276,7 +340,7 @@ STAGE_DEFS.pyramid = () => {
           // tablero con marco (franja roja de pintura antigua)
           x.fillStyle = '#5a3f28'; x.fillRect(s.x - 4, top + 8, s.w + 8, 62);
           x.fillStyle = stoneTex; x.fillRect(s.x, top + 12, s.w, 54);
-          x.fillStyle = 'rgba(150,40,30,.55)'; x.fillRect(s.x + 10, top + 24, s.w - 20, 30);
+          x.fillStyle = 'rgba(168,36,26,.72)'; x.fillRect(s.x + 10, top + 24, s.w - 20, 30);
           x.fillStyle = '#6e5236'; x.fillRect(s.x + 10, top + 24, s.w - 20, 3); x.fillRect(s.x + 10, top + 51, s.w - 20, 3);
           // grecas en el tablero
           x.strokeStyle = 'rgba(240,210,160,.45)'; x.lineWidth = 3;
@@ -286,6 +350,23 @@ STAGE_DEFS.pyramid = () => {
           x.fillStyle = 'rgba(255,240,210,.5)'; x.fillRect(s.x, top, s.w, 2);
           SC.grass(x, s.x + 4, s.x + s.w - 4, top, 60 + i, ['#9c8a4a', '#b5a05a', '#7f7440'], 7, 0.35);
           SC.aoLine(x, s.x, top + 70, s.w, 14, 0.35);
+          // luz del sol desde la izquierda: la cara derecha queda en sombra y la base del talud se oscurece
+          const sh = x.createLinearGradient(s.x - 26, 0, s.x + s.w + 26, 0);
+          sh.addColorStop(0, 'rgba(255,230,180,.14)'); sh.addColorStop(0.42, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(80,36,18,.34)');
+          x.fillStyle = sh; x.beginPath(); x.moveTo(s.x - 26, bot); x.lineTo(s.x - 4, top + 8); x.lineTo(s.x + s.w + 4, top + 8); x.lineTo(s.x + s.w + 26, bot); x.closePath(); x.fill();
+          const vb = x.createLinearGradient(0, top + 72, 0, bot); vb.addColorStop(0, 'rgba(255,235,190,.1)'); vb.addColorStop(1, 'rgba(70,35,18,.3)');
+          x.fillStyle = vb; x.beginPath(); x.moveTo(s.x - 26, bot); x.lineTo(s.x, top + 72); x.lineTo(s.x + s.w, top + 72); x.lineTo(s.x + s.w + 26, bot); x.closePath(); x.fill();
+          // escurrimientos de siglos de lluvia bajo el tablero
+          for (let k = 0; k < s.w / 38; k++) { const sx = s.x + 10 + r() * (s.w - 20), sl = 20 + r() * (bot - top - 90); x.fillStyle = `rgba(60,38,22,${0.07 + r() * 0.1})`; x.fillRect(sx, top + 70, 3 + r() * 5, sl); }
+          // sombra que esta terraza proyecta sobre el piso de la de abajo (el sol viene de la izquierda)
+          if (i < 3) { const fx = s.x + s.w + 26, sg = x.createLinearGradient(fx, 0, fx + 120, 0); sg.addColorStop(0, 'rgba(60,30,15,.38)'); sg.addColorStop(1, 'rgba(60,30,15,0)'); x.fillStyle = sg; x.fillRect(fx - 26, bot, 146, 10); }
+          // magueyes y nopales al fondo de cada terraza (lejos de la escalera y de los braseros)
+          for (let k = 0; k < Math.floor(s.w / 170); k++) {
+            const px = s.x + 70 + r() * (s.w - 140); if (Math.abs(px) < 130) continue;
+            const kind = r() > 0.45, sz = 0.7 + r() * 0.5;
+            if (kind) { for (let l = 0; l < 7; l++) { const a = -Math.PI / 2 + (l - 3) * 0.32, len = (22 + (3 - Math.abs(l - 3)) * 5) * sz; x.fillStyle = l % 2 ? '#5f8a6a' : '#7aa383'; x.beginPath(); x.moveTo(px - 3, top + 1); x.lineTo(px + Math.cos(a) * len, top + 1 + Math.sin(a) * len); x.lineTo(px + 3, top + 1); x.closePath(); x.fill(); } }
+            else { for (const [ox, oy, rx, ry] of [[0, -11, 7, 10], [-8, -24, 6, 8], [7, -26, 6, 9]]) { x.fillStyle = '#5d8f44'; x.beginPath(); x.ellipse(px + ox * sz, top + oy * sz, rx * sz, ry * sz, ox * 0.04, 0, TAU); x.fill(); x.fillStyle = 'rgba(255,250,200,.5)'; x.fillRect(px + ox * sz - 2, top + oy * sz - 2, 1.5, 1.5); x.fillRect(px + ox * sz + 2, top + oy * sz + 3, 1.5, 1.5); } x.fillStyle = '#e63946'; x.beginPath(); x.arc(px + 7 * sz, top - 35 * sz, 2.4, 0, TAU); x.fill(); }
+          }
         }
         // escalinata central con alfardas y cabezas de serpiente emplumada al pie
         const sw = 180;

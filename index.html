@@ -4382,8 +4382,9 @@ drawGarment2 = function (c, L, cw, ww, T) {
 
 // ---------- colas nuevas ----------
 // geometría de la cola (también la usan las áreas de golpe del coletazo)
-function tailGeom(L, pose, hx, hy) {
-  const T = L.tail, dino = T.kind === 'dino', axo = T.kind === 'axo', t = typeof performance !== 'undefined' ? performance.now() : 0;
+// clock: el meneo de la cola es solo de dibujo; la simulación (dónde pega la cola) la mide quieta (clock = 0)
+function tailGeom(L, pose, hx, hy, clock) {
+  const T = L.tail, dino = T.kind === 'dino', axo = T.kind === 'axo', t = clock !== undefined ? clock : typeof performance !== 'undefined' ? performance.now() : 0;
   const len = dino ? 78 : axo ? 58 : 50;
   const base = dino ? -0.32 : axo ? -0.15 : -0.35;
   const a = Math.PI + base + (pose.lean || 0) * 0.65 + (pose.tail || 0) + Math.sin(t / (dino ? 420 : 300)) * 0.05;
@@ -4518,7 +4519,7 @@ function drawFx2(c, p, k, a) {
       break;
     }
     case 'drop': {
-      c.fillStyle = '#a9def9';
+      c.fillStyle = p.col || '#a9def9';
       for (let i = 0; i < 5; i++) { const ang = -Math.PI / 2 + (i - 2) * 0.5, d = 6 + k * 26, x = p.x + Math.cos(ang) * d, y = p.y + Math.sin(ang) * d + k * k * 20; c.beginPath(); c.arc(x, y, 3 * a + 1, 0, TAU); c.fill(); }
       break;
     }
@@ -5366,7 +5367,7 @@ function skeletonTips(id, pose) {
     head: { x: sx + Math.sin(pose.lean) * (SK.neck + SK.headRY * 1.3), y: sy - Math.cos(pose.lean) * (SK.neck + SK.headRY * 1.3) },
     chest: { x: sx * 0.8 + Math.sin(pose.lean) * 6, y: (sy + hy) / 2 - 4 },
   };
-  if (L.tail && typeof tailGeom === 'function' && ['dino', 'axo', 'chupa'].includes(L.tail.kind)) { const g = tailGeom(L, pose, 0, hy); t.tail = { x: g.ex, y: g.ey }; }
+  if (L.tail && typeof tailGeom === 'function' && ['dino', 'axo', 'chupa'].includes(L.tail.kind)) { const g = tailGeom(L, pose, 0, hy, 0); t.tail = { x: g.ex, y: g.ey }; }
   // mismas transformaciones que drawCharacter: desplazamiento, giro y estiramiento
   const pv = pose.pivot || -56, r = pose.rot || 0, cr = Math.cos(r), sr = Math.sin(r), kx = pose.sx || 1, ky = pose.sy || 1, bx = pose.bodyX || 0;
   for (const k in t) {
@@ -6880,6 +6881,345 @@ for (const id of CHAR_ORDER) {
   };
 }
 
+// ---- js/signature-moves.js ----
+// ============================================================
+//  GOLPES PROPIOS DE CADA PERSONAJE
+//  Antes varios personajes compartían la misma animación (la patada aérea
+//  genérica, el giro de piernas, el pisotón, la palmada, el zarpazo...).
+//  Aquí cada uno de los 15 golpes normales de cada personaje sale de su
+//  cuerpo: el toro cornea y cocea, el ajolote pega con la cola y las aletas,
+//  el robot con pistones y descargas, el gato con zarpazos rápidos, el
+//  mariachi con la guitarra, el torero con el capote y el estoque...
+//
+//  Los golpes se escriben a escala base y pasan por el ritmo de cada
+//  personaje (KIT_TEMPO), igual que los genéricos que reemplazan: el balance
+//  medido (CHAR_BAL) se conserva. Cada golpe guarda el daño y el empuje de
+//  su ranura; lo que cambia es de dónde sale, su forma y sus propiedades
+//  (varios golpes, meteoro, tropiezo, robo de vida, descarga, quemadura).
+// ============================================================
+
+// ---------- animaciones ----------
+// ángulos: 0 = hacia abajo, 1.57 = al frente, 3.14 = arriba, negativo = atrás
+Object.assign(A2, {
+  // ===== TORITO: cuernos, pezuñas y coces =====
+  tr_derrote: { limb: 'head', w: { lean: -0.15, bodyX: -3, head: -0.2, legF: [0.6, -0.8], legB: [-0.4, -0.3] }, h: { lean: 0.85, bodyX: 8, head: 0.35, bodyY: 2, legF: [1.0, -0.9], legB: [-0.9, -0.1], face: 'angry' }, x: { lean: 0.55, head: -0.25, bodyY: -2 }, f: { lean: 0.45 } },
+  tr_scoop: { limb: 'head', heavy: 1, w: { lean: 1.05, bodyY: 12, head: 0.3, armF: [-0.4, 0.8], armB: [-0.6, 0.8], legF: [1.2, -1.5], legB: [-0.4, -0.6], face: 'angry' }, h: { lean: 0.35, bodyY: 2, head: -0.2, legF: [0.6, -0.5], legB: [-0.5, -0.2], face: 'angry' }, x: { lean: -0.55, bodyY: -8, head: -0.4, armF: [2.4, 0.5], armB: [2.2, 0.6] }, f: { lean: -0.4, bodyY: -5 } },
+  tr_buck: { limb: 'feet', heavy: 1, w: { lean: 0.1, bodyY: 4, armF: [1.4, 1.2], armB: [1.2, 1.3], legF: [1.1, -1.8], legB: [-0.2, -1.2] }, h: { lean: 1.0, bodyY: 8, armF: [1.2, 0.3], armB: [1.0, 0.3], legB: [-1.75, -0.05], legF: [0.95, -0.1], face: 'angry' }, f: { lean: 0.9, legB: [-1.5, -0.3], legF: [0.8, -0.3] } },
+  tr_buckAir: { limb: 'feet', air: 1, w: { lean: 0.3, legF: [1.4, -2.2], legB: [0.9, -2.1], armF: [1.6, 1.4], armB: [1.4, 1.5] }, h: { lean: 0.1, legF: [1.45, -0.08], legB: [-1.6, -0.06], armF: [1.0, 0.35], armB: [0.8, 0.4], head: 0.25, face: 'angry' }, f: { legF: [1.3, -0.5], legB: [-1.4, -0.4] } },
+  tr_airGore: { limb: 'head', air: 1, heavy: 1, w: { lean: -0.4, head: -0.3, legF: [1.2, -1.6], legB: [0.4, -1.2], armF: [2.2, 0.8], armB: [2.0, 0.9] }, h: { lean: 1.1, bodyX: 6, head: 0.4, legF: [0.2, -0.4], legB: [-0.6, -0.4], armF: [0.4, 0.8], armB: [0.2, 0.9], face: 'angry' }, f: { lean: 0.9 } },
+  tr_hindKick: { limb: 'footB', air: 1, w: { lean: -0.2, legB: [0.4, -2.2], legF: [1.0, -1.5], armF: [1.4, 1.0] }, h: { lean: 0.8, legB: [-2.05, -0.04], legF: [0.7, -1.4], armF: [1.9, 0.5], armB: [1.5, 0.7], head: 0.35, face: 'angry' }, f: { lean: 0.65, legB: [-1.8, -0.3] } },
+  tr_hornHook: { limb: 'head', air: 1, w: { lean: 0.6, head: 0.4, legF: [1.3, -1.8], legB: [0.6, -1.4] }, h: { lean: -0.75, head: -0.5, armF: [0.6, 1.0], armB: [0.4, 1.1], legF: [0.6, -0.9], legB: [0.1, -0.6], face: 'angry' }, f: { lean: -0.6 } },
+  tr_hoofDrop: { limb: 'hands', air: 1, heavy: 1, w: { lean: -0.2, armF: [2.8, 0.5], armB: [2.7, 0.5], legF: [1.2, -1.6], legB: [0.5, -1.4], face: 'angry' }, h: { lean: 0.5, armF: [0.25, 0.05], armB: [0.15, 0.08], legF: [0.6, -0.9], legB: [-0.2, -0.6], bodyY: -4, face: 'angry' }, f: { lean: 0.45, armF: [0.3, 0.2], armB: [0.2, 0.25] } },
+
+  // ===== DANIEL: capoeira =====
+  cp_galope: { limb: 'handF', w: { armF: [2.4, 0.9], armB: [0.6, 1.6], lean: -0.1, legF: [0.5, -0.6], legB: [-0.5, -0.3] }, h: { armF: [1.45, 0.25], armB: [0.4, 1.7], lean: 0.3, legF: [0.7, -0.8], legB: [-0.6, -0.2] }, f: { armF: [1.2, 0.4] } },
+  cp_rabo: { limb: 'feet', heavy: 1, w: { lean: 0.9, bodyY: 14, armF: [1.0, 0.3], armB: [0.8, 0.4], legF: [1.0, -1.8], legB: [0.3, -1.5] }, h: { lean: 0.6, bodyY: 18, armF: [0.5, 0.2], armB: [0.3, 0.3], legF: [1.48, -0.03], legB: [0.4, -1.6], face: 'angry' }, x: { lean: -0.4, bodyY: 18, armF: [-0.3, 0.2], armB: [-0.5, 0.3], legB: [-1.5, -0.03], legF: [0.6, -1.4], face: 'angry' }, f: { lean: -0.2, bodyY: 14 } },
+  cp_parafuso: { limb: 'feet', air: 1, spin: { turns: 2, from: 'h', to: 'x' }, w: { legF: [1.1, -1.9], legB: [0.7, -1.7], armF: [2.4, 0.7], armB: [2.3, 0.7] }, h: { legF: [1.75, -0.05], legB: [-1.2, -0.3], armF: [3.0, 0.3], armB: [2.9, 0.3], lean: -0.2, face: 'angry' }, f: { legF: [1.2, -1.2], legB: [0.4, -1.2] } },
+  cp_chapa: { limb: 'footB', air: 1, w: { lean: 0.2, legB: [0.6, -2.1], legF: [1.0, -1.4], armF: [1.4, 1.0] }, h: { lean: 1.35, legB: [-1.55, -0.02], legF: [0.5, -1.3], armF: [0.6, 0.3], armB: [0.4, 0.35], head: 0.3, face: 'angry' }, f: { lean: 1.1, legB: [-1.4, -0.3] } },
+  cp_queixadaAir: { limb: 'footF', air: 1, w: { legF: [1.0, -1.5], legB: [0.4, -1.2], lean: 0.25, armF: [1.3, 1.1] }, h: { legF: [2.6, -0.04], legB: [0.6, -1.4], lean: -0.3, armF: [0.5, 1.2], armB: [-0.5, 1.2], face: 'angry' }, x: { legF: [3.45, -0.04], lean: -0.4 }, f: { legF: [2.4, -1.0], lean: -0.2 } },
+  cp_pisao: { limb: 'footF', air: 1, heavy: 1, w: { legF: [1.8, -2.3], legB: [0.5, -1.2], armF: [2.4, 1.0], armB: [2.2, 1.1], lean: -0.1 }, h: { legF: [0.22, -0.02], legB: [1.0, -1.6], armF: [2.8, 0.6], armB: [-2.4, 0.6], lean: 0.15, face: 'angry' }, f: { legF: [0.35, -0.2] } },
+
+  // ===== CHILAZO: chile jarocho, zapateado y picor =====
+  ch_flick: { limb: 'handF', w: { armF: [0.9, 1.9], armB: [1.6, 1.7], lean: -0.05 }, h: { armF: [1.6, 0.1], armB: [1.2, 1.8], lean: 0.22, legF: [0.5, -0.6], legB: [-0.4, -0.2] }, f: { armF: [1.5, 0.3] } },
+  ch_backhand: { limb: 'handB', w: { armB: [0.2, 1.2], armF: [1.3, 1.4], lean: -0.15 }, h: { armB: [1.7, 0.15], armF: [0.4, 1.7], lean: 0.35, legF: [0.6, -0.7], legB: [-0.5, -0.2] }, f: { armB: [2.0, 0.3] } },
+  ch_taconazo: { limb: 'footF', w: { legF: [1.4, -2.4], legB: [-0.1, -0.3], lean: -0.2, armF: [2.2, 0.8], armB: [2.0, 0.9] }, h: { legF: [1.2, -0.05], legB: [-0.3, -0.15], lean: -0.35, armF: [2.6, 0.5], armB: [-2.4, 0.6], face: 'angry' }, f: { legF: [1.0, -0.3] } },
+  ch_tallo: { limb: 'head', w: { lean: 0.5, bodyY: 8, armF: [1.2, 1.4], armB: [1.0, 1.5] }, h: { lean: -0.3, bodyY: -6, armF: [0.9, 1.0], armB: [0.8, 1.1], face: 'angry' }, x: { lean: -0.38, bodyY: -8 }, f: { lean: -0.2, bodyY: -3 } },
+  ch_tacon: { limb: 'footF', base: 'crouch', w: { lean: 0.3, bodyY: 8, legF: [1.3, -2.4], legB: [0.4, -1.6], armF: [1.6, 1.0] }, h: { lean: 0.25, bodyY: 8, legF: [0.75, -0.1], legB: [0.5, -1.8], armF: [2.2, 0.6], face: 'angry' }, f: { legF: [0.7, -0.3] } },
+  ch_giro: { limb: 'handF', heavy: 1, spin: { turns: 1, from: 'w', to: 'h' }, w: { armF: [0.4, 1.6], armB: [1.0, 1.3], lean: -0.1, face: 'angry' }, h: { armF: [1.6, 0.05], armB: [-1.2, 0.5], lean: 0.45, bodyX: 8, legF: [1.0, -0.9], legB: [-0.9, -0.1], face: 'angry' }, f: { armF: [1.5, 0.15], lean: 0.5, bodyX: 9 } },
+  ch_flama: { limb: 'hands', heavy: 1, w: { bodyY: 10, lean: 0.2, armF: [0.5, 1.4], armB: [0.4, 1.5], legF: [1.3, -2.2], legB: [0.6, -1.9] }, h: { bodyY: -10, lean: -0.1, armF: [2.9, 0.15], armB: [2.8, 0.2], legF: [0.2, -0.2], legB: [-0.1, -0.3], face: 'angry' }, x: { bodyY: -14, armF: [3.1, 0.05], armB: [3.0, 0.1] }, f: { bodyY: -8 } },
+  ch_zapateado: { limb: 'feet', heavy: 1, w: { bodyY: 2, legF: [1.0, -1.9], legB: [-0.3, -0.4], armF: [2.4, 0.8], armB: [-2.2, 0.8] }, h: { legF: [0.5, -0.1], legB: [-0.4, -0.1], bodyY: 4, armF: [2.6, 0.6], armB: [-2.4, 0.6], face: 'angry' }, m: { legF: [0.3, -0.6], legB: [-0.6, -0.05], bodyY: 2 }, x: { legF: [0.75, -0.05], legB: [-0.75, -0.05], bodyY: 7, armF: [2.0, 0.4], armB: [-2.0, 0.4] }, f: { bodyY: 5 } },
+  ch_rehilete: { air: 1, spin: { turns: 2, from: 'h', to: 'x' }, w: { armF: [2.6, 0.6], armB: [0.6, 1.0], legF: [1.2, -1.6] }, h: { armF: [3.0, 0.05], armB: [0.1, 0.05], legF: [0.9, -1.2], legB: [0.3, -0.9], face: 'angry' }, f: { armF: [2.4, 0.4], armB: [0.6, 0.6] } },
+  ch_taconAire: { limb: 'footF', air: 1, heavy: 1, w: { legF: [2.8, -0.2], legB: [0.4, -1.2], lean: -0.3, armF: [1.2, 1.0] }, h: { legF: [1.6, -0.05], lean: 0.2, face: 'angry' }, x: { legF: [0.9, -0.05], lean: 0.35 }, f: { legF: [0.8, -0.4] } },
+  ch_trasero: { limb: 'chest', air: 1, w: { lean: -0.3, bodyX: 3, legF: [1.2, -1.6], legB: [0.6, -1.4] }, h: { lean: 0.85, bodyX: -10, legF: [0.5, -0.8], legB: [-0.7, -0.4], armF: [1.4, 0.6], armB: [1.2, 0.7], head: 0.4, face: 'happy' }, f: { lean: 0.6, bodyX: -6 } },
+  ch_sombreroUp: { limb: 'handF', air: 1, w: { armF: [-0.8, 0.6], lean: 0.2, legF: [1.1, -1.5] }, h: { armF: [2.6, 0.1], lean: -0.15, face: 'angry' }, x: { armF: [3.5, 0.1], lean: -0.25 }, f: { armF: [3.8, 0.2] } },
+  ch_trompo: { limb: 'footF', air: 1, spin: { turns: 2, from: 'h', to: 'x' }, w: { legF: [1.5, -2.2], legB: [1.0, -2.0], armF: [2.6, 0.4], armB: [2.5, 0.4] }, h: { legF: [0.08, -0.02], legB: [0.9, -1.8], armF: [1.6, 0.15], armB: [-1.6, 0.15], face: 'angry' }, f: { legF: [0.2, -0.3] } },
+
+  // ===== NICOLE: taekwondo con chispa =====
+  ni_starBurst: { limb: 'hands', base: 'crouch', heavy: 1, w: { bodyY: 6, armF: [2.6, 0.6], armB: [2.5, 0.6], lean: -0.1 }, h: { bodyY: 16, lean: 0.7, armF: [0.7, 0.1], armB: [0.6, 0.15], legF: [1.4, -2.2], legB: [0.4, -1.8], face: 'angry' }, f: { bodyY: 14, lean: 0.6 } },
+  tk_crescentAir: { limb: 'footF', air: 1, spin: { turns: 1, from: 'w', to: 'x' }, w: { legF: [0.8, -1.5], legB: [0.4, -1.3], lean: 0.1, armF: [1.4, 1.2], armB: [1.2, 1.3] }, h: { legF: [2.2, -0.05], legB: [0.2, -0.8], lean: -0.3, armF: [0.6, 1.2], armB: [-0.6, 1.2], face: 'angry' }, x: { legF: [1.2, -0.05], lean: -0.1 }, f: { legF: [1.0, -0.8] } },
+  tk_yeopChagi: { limb: 'footF', air: 1, heavy: 1, w: { legF: [1.6, -2.5], legB: [0.4, -1.3], lean: -0.4, armF: [0.8, 1.6], armB: [0.6, 1.5] }, h: { legF: [1.45, -0.02], legB: [0.2, -0.9], lean: -0.95, armF: [0.2, 1.3], armB: [-0.4, 1.4], face: 'angry' }, f: { legF: [1.4, -0.3], lean: -0.8 } },
+  tk_dwiHuryeo: { limb: 'footB', air: 1, spin: { turns: 1, from: 'w', to: 'h' }, w: { legB: [0.4, -1.8], legF: [0.9, -1.3], lean: 0.1 }, h: { legB: [-2.1, -0.05], legF: [0.6, -1.1], lean: 0.55, armF: [1.6, 0.8], armB: [0.8, 1.2], head: 0.3, face: 'angry' }, f: { legB: [-1.8, -0.3], lean: 0.4 } },
+  tk_axeAir: { limb: 'footF', air: 1, heavy: 1, w: { legF: [2.95, -0.05], legB: [0.4, -1.0], lean: -0.4, armF: [1.0, 1.3], armB: [0.8, 1.4] }, h: { legF: [0.7, -0.02], legB: [0.6, -1.4], lean: 0.25, face: 'angry' }, f: { legF: [0.5, -0.3] } },
+
+  // ===== DINOMITA: mandíbula, cola y bracitos =====
+  dn_armSwipe: { limb: 'hands', w: { lean: 0.2, jaw: 0.3, armF: [2.4, 0.6], armB: [2.2, 0.7] }, h: { lean: 0.9, bodyX: 8, jaw: 0.8, armF: [1.2, 0.1], armB: [1.0, 0.2], legF: [1.0, -0.9], legB: [-0.8, -0.2], face: 'angry' }, f: { lean: 0.8, jaw: 0.5, bodyX: 7 } },
+  dn_lowBite: { limb: 'head', base: 'crouch', w: { lean: 0.6, bodyY: 10, jaw: 1, head: 0.2 }, h: { lean: 1.2, bodyY: 14, jaw: 0, head: 0.45, bodyX: 6, face: 'angry' }, f: { lean: 1.0, bodyY: 12, jaw: 0.3 } },
+  dn_stampede: { limb: 'head', w: { lean: 0.5, jaw: 0.8, bodyY: 4 }, h: { lean: 0.95, jaw: 0.9, bodyX: 8, legF: [1.1, -1.0], legB: [-1.0, -0.2], face: 'angry' }, x: { lean: 0.85, jaw: 0, bodyX: 12 }, f: { lean: 0.7, jaw: 0.1 } },
+  dn_bodySpin: { limb: 'tail', air: 1, spin: { turns: 1, from: 'h', to: 'x' }, w: { lean: 0.2, tail: -0.3, legF: [1.2, -1.6], legB: [0.6, -1.3] }, h: { lean: 0.4, tail: 0.3, legF: [1.0, -1.4], legB: [0.6, -1.2], jaw: 0.5, face: 'angry' }, f: { tail: 0.1, jaw: 0.2 } },
+  dn_skyBite: { limb: 'head', air: 1, heavy: 1, w: { lean: -0.2, jaw: 1, legF: [1.2, -1.6], legB: [0.4, -1.2], face: 'angry' }, h: { lean: 0.95, jaw: 0, bodyX: 8, head: 0.3, face: 'angry' }, f: { lean: 0.8, jaw: 0.15 } },
+  dn_stompAir: { limb: 'feet', air: 1, heavy: 1, w: { legF: [1.8, -2.4], legB: [1.6, -2.3], lean: -0.15, jaw: 0.6, tail: 0.6 }, h: { legF: [0.2, -0.02], legB: [0.05, -0.02], lean: 0.1, jaw: 0.2, tail: -0.3, bodyY: -4, face: 'angry' }, f: { legF: [0.25, -0.2], legB: [0.1, -0.2] } },
+
+  // ===== MARIACHI: la guitarra en todas partes =====
+  mr_guitarSweep: { limb: 'guitar', heavy: 1, w: { armF: [-1.0, 0.5], armB: [-0.9, 0.6], lean: 0.3, bodyY: 8, legF: [1.2, -1.8], legB: [0.3, -1.2], face: 'angry' }, h: { armF: [1.1, 0.05], armB: [1.0, 0.1], lean: 0.7, bodyY: 12, face: 'angry' }, x: { armF: [-1.2, 0.05], armB: [-1.1, 0.1], lean: -0.2, bodyY: 10 }, f: { armF: [-1.3, 0.2], lean: -0.1, bodyY: 8 } },
+  mr_guitarSpin: { limb: 'guitar', air: 1, spin: { turns: 1, from: 'h', to: 'x' }, w: { armF: [0.6, 0.8], armB: [0.5, 0.9], legF: [1.2, -1.6], legB: [0.5, -1.3] }, h: { armF: [1.6, 0.05], armB: [1.5, 0.1], legF: [0.9, -1.4], legB: [0.3, -1.1], face: 'angry' }, f: { armF: [1.3, 0.3], armB: [1.2, 0.35] } },
+  mr_guitarBack: { limb: 'guitar', air: 1, heavy: 1, w: { armF: [2.0, 0.4], armB: [1.8, 0.5], lean: 0.2, legF: [1.2, -1.6] }, h: { armF: [-1.3, 0.05], armB: [-1.2, 0.1], lean: -0.5, face: 'angry' }, f: { armF: [-1.5, 0.1], armB: [-1.4, 0.15], lean: -0.4 } },
+  mr_guitarArc: { limb: 'guitar', air: 1, w: { armF: [1.4, 0.3], armB: [1.3, 0.35], lean: 0.25, legF: [1.2, -1.6], legB: [0.5, -1.3] }, h: { armF: [2.7, 0.05], armB: [2.6, 0.1], lean: -0.15, face: 'angry' }, x: { armF: [3.7, 0.05], armB: [3.6, 0.1], lean: -0.35 }, f: { armF: [4.1, 0.15], armB: [4.0, 0.2], lean: -0.3 } },
+  mr_guitarDrop: { limb: 'guitar', air: 1, heavy: 1, w: { armF: [3.0, 0.3], armB: [2.9, 0.35], lean: -0.3, legF: [1.0, -1.5], legB: [0.4, -1.2], face: 'angry' }, h: { armF: [0.2, 0.05], armB: [0.1, 0.1], lean: 0.45, face: 'angry' }, f: { armF: [0.3, 0.15], armB: [0.2, 0.2] } },
+
+  // ===== NACHO: boxeo =====
+  bx_airOverhand: { limb: 'handF', air: 1, heavy: 1, w: { armF: [2.9, 1.0], armB: [1.6, 1.9], lean: -0.25, legF: [1.1, -1.5], legB: [0.4, -1.2], face: 'angry' }, h: { armF: [1.35, 0.15], armB: [1.4, 1.9], lean: 0.5, face: 'angry' }, f: { armF: [1.0, 0.3], lean: 0.55 } },
+  bx_downPunch: { limb: 'handF', air: 1, heavy: 1, w: { armF: [2.4, 1.6], armB: [1.6, 2.4], lean: -0.1, legF: [1.1, -1.4], legB: [0.6, -1.4] }, h: { armF: [0.1, 0.02], armB: [1.6, 2.4], lean: 0.35, legF: [0.9, -1.6], legB: [0.4, -1.5], face: 'angry' }, f: { armF: [0.2, 0.2] } },
+
+  // ===== AXO: aletas, cola y agua =====
+  ax_paddle: { limb: 'handF', w: { armF: [2.2, 0.6], armB: [0.9, 1.3], lean: -0.05 }, h: { armF: [1.3, 0.2], lean: 0.25, legF: [0.5, -0.6], legB: [-0.4, -0.2] }, f: { armF: [1.0, 0.3] } },
+  ax_gillToss: { limb: 'head', w: { lean: 0.45, bodyY: 6, head: 0.3 }, h: { lean: -0.35, bodyY: -4, head: -0.4, armF: [1.2, 1.0], armB: [1.0, 1.1], face: 'angry' }, x: { lean: -0.45, head: -0.5, bodyY: -6 }, f: { lean: -0.25 } },
+  ax_mudSlap: { limb: 'handF', base: 'crouch', w: { lean: 0.6, bodyY: 10, armF: [2.2, 0.8] }, h: { lean: 0.75, bodyY: 12, armF: [1.0, 0.05], armB: [0.6, 1.0], face: 'angry' }, f: { armF: [0.9, 0.2] } },
+  ax_bellySlide: { limb: 'hands', w: { lean: 0.6, bodyY: 8, armF: [1.8, 0.5], armB: [1.7, 0.5] }, h: { lean: 1.4, bodyY: 24, armF: [1.75, 0.05], armB: [1.65, 0.1], legF: [-1.2, -0.1], legB: [-1.4, -0.1], face: 'happy' }, m: { lean: 1.4, bodyY: 24 }, f: { lean: 1.0, bodyY: 16 } },
+  ax_bigSplash: { limb: 'hands', heavy: 1, w: { lean: -0.45, bodyX: -6, armF: [2.6, 0.8], armB: [2.4, 0.9], head: -0.3, face: 'angry' }, h: { lean: 0.75, bodyX: 12, armF: [1.4, 0.05], armB: [1.3, 0.1], head: 0.15, legF: [1.1, -0.8], legB: [-1.0, -0.05], face: 'angry' }, f: { lean: 0.7, bodyX: 13 } },
+  ax_bubbleUp: { limb: 'head', heavy: 1, w: { lean: 0.5, bodyY: 8, head: 0.4 }, h: { lean: -0.45, bodyY: -6, head: -0.6, armF: [1.0, 1.2], armB: [0.9, 1.3], face: 'angry' }, x: { lean: -0.5, bodyY: -8 }, f: { lean: -0.35, bodyY: -4 } },
+  ax_tailSweep: { heavy: 1, w: { lean: -0.2, bodyY: 4, tail: 0.9, armF: [2.6, 0.6], armB: [2.4, 0.7] }, h: { lean: 0.55, bodyY: 12, tail: -0.75, armF: [0.95, 0.05], armB: [0.7, 0.2], legF: [1.2, -1.8], legB: [-0.2, -1.0], face: 'angry' }, f: { lean: 0.45, bodyY: 10, tail: -0.6 } },
+  ax_curl: { air: 1, spin: { turns: 2, from: 'h', to: 'x' }, w: { lean: 0.4, legF: [1.5, -2.1], legB: [1.2, -2.0] }, h: { lean: 0.9, legF: [1.9, -2.4], legB: [1.7, -2.3], armF: [1.9, 1.9], armB: [1.8, 1.9], tail: 1.0, face: 'happy' }, f: { lean: 0.4 } },
+  ax_flipperSlap: { limb: 'hands', air: 1, heavy: 1, w: { armF: [3.0, 0.5], armB: [2.9, 0.6], lean: -0.3, tail: 0.4 }, h: { armF: [1.5, 0.1], armB: [1.4, 0.15], lean: 0.35, tail: -0.2, face: 'angry' }, f: { armF: [0.9, 0.3], armB: [0.8, 0.35], lean: 0.45 } },
+  ax_tailBack: { limb: 'tail', air: 1, w: { lean: -0.3, tail: 1.0 }, h: { lean: 0.5, tail: -0.1, legF: [1.0, -1.4], face: 'angry' }, f: { lean: 0.4, tail: -0.2 } },
+  ax_flipperClap: { limb: 'hands', air: 1, w: { armF: [1.0, 1.2], armB: [-1.0, 1.2], legF: [1.1, -1.5] }, h: { armF: [2.9, 0.1], armB: [-2.9, 0.1], lean: -0.1, face: 'angry' }, f: { armF: [2.7, 0.3], armB: [-2.7, 0.3] } },
+  ax_splashDown: { limb: 'chest', air: 1, heavy: 1, w: { lean: -0.3, armF: [2.8, 0.4], armB: [2.7, 0.4], tail: 0.6 }, h: { lean: 1.3, armF: [2.3, 0.2], armB: [-1.6, 0.2], tail: 0.3, legF: [-0.5, -0.3], legB: [-0.7, -0.3], face: 'happy' }, f: { lean: 1.1 } },
+
+  // ===== PUENTIN: capote y estoque =====
+  to_chicuelina: { limb: 'capote', air: 1, spin: { turns: 1, from: 'h', to: 'x' }, w: { armF: [0.8, 0.4], armB: [-0.35, 2.3], legF: [1.1, -1.4] }, h: { armF: [1.6, 0.05], armB: [-0.35, 2.3], legF: [0.6, -0.8], legB: [0.2, -0.6], face: 'angry' }, f: { armF: [1.9, 0.2] } },
+  to_capoteBack: { limb: 'capote', air: 1, w: { armF: [1.6, 0.2], armB: [-0.35, 2.3], lean: 0.15, legF: [1.1, -1.4] }, h: { armF: [-1.4, 0.05], lean: -0.35, face: 'angry' }, f: { armF: [-1.7, 0.1], lean: -0.3 } },
+  to_descabello: { limb: 'estoque', air: 1, heavy: 1, w: { armF: [2.8, -0.6], armB: [1.2, 1.2], lean: -0.2, legF: [1.0, -1.5], legB: [0.4, -1.2], face: 'angry' }, h: { armF: [0.15, 0.02], armB: [2.2, 0.8], lean: 0.3, face: 'angry' }, f: { armF: [0.2, 0.1] } },
+
+  // ===== CHISPA: pistones, chispas y propulsores =====
+  cs_legPiston: { limb: 'footF', base: 'crouch', w: { lean: 0.3, bodyY: 8, legF: [1.2, -2.3], legB: [0.5, -1.8] }, h: { lean: 0.2, bodyY: 9, legF: [1.48, 0], legB: [0.6, -2.0], face: 'angry' }, f: { legF: [1.45, -0.15] } },
+  cs_rocketDash: { limb: 'chest', w: { lean: 0.2, armF: [-0.6, 0.4], armB: [-0.8, 0.4], bodyY: 4 }, h: { lean: 0.9, armF: [-1.0, 0.2], armB: [-1.1, 0.2], legF: [0.8, -0.6], legB: [-0.7, -0.2], bodyX: 8, face: 'angry' }, m: { lean: 0.9, bodyX: 10 }, f: { lean: 0.5 } },
+  cs_spring: { limb: 'head', heavy: 1, w: { bodyY: 16, lean: 0.2, legF: [1.4, -2.4], legB: [0.6, -2.2], armF: [0.4, 1.6], armB: [0.3, 1.6] }, h: { bodyY: -16, lean: -0.05, legF: [0.05, 0], legB: [-0.05, 0], armF: [0.2, 0.3], armB: [0.15, 0.3], face: 'angry' }, x: { bodyY: -20 }, f: { bodyY: -10 } },
+  cs_magnetPulse: { limb: 'hands', heavy: 1, w: { bodyY: 4, armF: [2.8, 0.4], armB: [-2.8, 0.4] }, h: { bodyY: 12, lean: 0, armF: [0.9, 0.05], armB: [-0.9, 0.05], legF: [1.0, -1.6], legB: [-0.6, -1.2], face: 'angry' }, f: { bodyY: 10 } },
+  cs_sawSpin: { air: 1, spin: { turns: 3, from: 'h', to: 'x' }, w: { armF: [1.2, 1.2], armB: [-1.2, 1.2] }, h: { armF: [1.6, 0.02], armB: [-1.6, 0.02], legF: [0.2, -0.3], legB: [-0.1, -0.3], face: 'angry' }, f: { armF: [1.4, 0.4], armB: [-1.4, 0.4] } },
+  cs_drillAir: { limb: 'handF', air: 1, w: { armF: [0.8, 1.8], lean: 0, legF: [1.0, -1.4] }, h: { armF: [1.57, 0], armB: [0.6, 1.6], lean: 0.25, legF: [1.0, -1.4], legB: [0.3, -1.2], face: 'angry' }, f: { armF: [1.5, 0.2] } },
+  cs_backPiston: { limb: 'handB', air: 1, w: { armB: [1.0, 1.9], armF: [1.2, 1.2], legF: [1.1, -1.4] }, h: { armB: [-1.55, 0], armF: [1.4, 0.8], lean: 0.35, face: 'angry' }, f: { armB: [-1.45, 0.1] } },
+  cs_antennaZap: { limb: 'head', air: 1, w: { lean: 0.3, legF: [1.2, -1.6], legB: [0.5, -1.3] }, h: { lean: -0.2, head: -0.3, armF: [0.4, 0.8], armB: [0.3, 0.9], legF: [0.7, -1.2], legB: [0.2, -0.9], face: 'angry' }, f: { lean: -0.1 } },
+  cs_groundPound: { limb: 'hands', air: 1, heavy: 1, w: { armF: [2.6, 0.3], armB: [2.5, 0.3], lean: -0.2, legF: [1.6, -2.3], legB: [1.4, -2.3] }, h: { armF: [0.05, 0], armB: [-0.05, 0], lean: 0.1, legF: [1.4, -2.2], legB: [1.2, -2.2], face: 'angry' }, f: { armF: [0.15, 0.15], armB: [0.05, 0.15] } },
+
+  // ===== MICHI: zarpazos rápidos =====
+  mc_swatUp: { limb: 'hands', w: { armF: [1.0, 1.4], armB: [0.9, 1.5], bodyY: 4, lean: 0.15 }, h: { armF: [2.7, 0.4], armB: [1.6, 1.2], lean: -0.1, face: 'angry' }, x: { armF: [2.0, 1.0], armB: [2.9, 0.3], lean: -0.15 }, f: { armF: [2.2, 0.8], armB: [2.4, 0.6] } },
+  mc_lowScratch: { limb: 'handF', base: 'crouch', w: { lean: 0.8, bodyY: 14, armF: [1.8, 0.9] }, h: { lean: 0.95, bodyY: 16, armF: [0.9, 0.05], armB: [0.8, 1.2], face: 'angry' }, f: { armF: [0.7, 0.3] } },
+  mc_zoomies: { limb: 'hands', w: { lean: 0.6, bodyY: 8 }, h: { lean: 1.0, bodyY: 14, armF: [1.6, 0.2], armB: [1.5, 0.3], legF: [-0.6, -0.5], legB: [-1.1, -0.2], face: 'angry' }, m: { armF: [1.2, 0.7], armB: [1.75, 0.1] }, x: { lean: 1.0, bodyY: 14, armF: [1.7, 0.1], armB: [1.2, 0.6] }, f: { lean: 0.6, bodyY: 8 } },
+  mc_arch: { limb: 'head', heavy: 1, w: { bodyY: 8, lean: 0.5 }, h: { bodyY: -8, lean: -0.2, armF: [0.2, 0.05], armB: [0.1, 0.05], legF: [0.15, -0.02], legB: [-0.15, -0.02], head: -0.3, face: 'angry' }, x: { bodyY: -12, lean: -0.3 }, f: { bodyY: -6 } },
+  mc_splitScratch: { limb: 'hands', heavy: 1, w: { lean: 0.4, bodyY: 8, armF: [2.4, 0.6], armB: [-2.4, 0.6] }, h: { lean: 0.6, bodyY: 12, armF: [1.0, 0.05], armB: [-2.0, 0.6], face: 'angry' }, x: { lean: 0.2, bodyY: 12, armF: [1.8, 0.6], armB: [-1.0, 0.05], face: 'angry' }, f: { bodyY: 10 } },
+  mc_flurry: { limb: 'hands', air: 1, w: { armF: [1.0, 1.5], armB: [0.9, 1.6], legF: [1.3, -1.9], legB: [0.7, -1.7] }, h: { armF: [1.6, 0.1], armB: [0.8, 1.6], lean: 0.2, face: 'angry' }, m: { armF: [0.8, 1.6], armB: [1.6, 0.1], lean: 0.25 }, x: { armF: [1.6, 0.1], armB: [0.8, 1.6], lean: 0.2 }, f: { armF: [1.2, 0.8], armB: [1.1, 0.9] } },
+  mc_pounceAir: { limb: 'hands', air: 1, heavy: 1, w: { lean: -0.3, armF: [2.7, 0.6], armB: [2.6, 0.6], legF: [1.4, -2.0] }, h: { lean: 0.7, armF: [1.2, 0.05], armB: [1.1, 0.1], legF: [-0.3, -0.4], legB: [-0.6, -0.3], face: 'angry' }, f: { lean: 0.6 } },
+  mc_backSwipe: { limb: 'handB', air: 1, w: { armB: [0.6, 1.8], armF: [1.5, 1.0], lean: 0.1 }, h: { armB: [-1.7, 0.1], armF: [1.6, 0.6], lean: -0.35, head: -0.2, face: 'angry' }, f: { armB: [-2.0, 0.2] } },
+  mc_scratchUp: { limb: 'hands', air: 1, w: { armF: [1.4, 1.2], armB: [1.3, 1.3], legF: [1.2, -1.7] }, h: { armF: [2.9, 0.3], armB: [2.5, 0.8], lean: -0.15, face: 'angry' }, m: { armF: [2.5, 0.8], armB: [2.9, 0.3] }, x: { armF: [2.9, 0.3], armB: [2.5, 0.8] }, f: { armF: [2.6, 0.5], armB: [2.6, 0.5] } },
+  mc_pawDrop: { limb: 'hands', air: 1, w: { lean: -0.2, armF: [2.6, 0.5], armB: [2.5, 0.5], legF: [1.2, -1.8], legB: [0.6, -1.6] }, h: { lean: 0.9, armF: [0.5, 0.05], armB: [0.35, 0.1], legF: [-0.4, -0.4], legB: [-0.7, -0.3], face: 'angry' }, f: { lean: 0.75 } },
+
+  // ===== ROBES: el luchador grande, con todo el peso =====
+  wr_slam: { limb: 'hands', heavy: 1, w: { armF: [3.0, 0.5], armB: [2.9, 0.5], lean: -0.2, bodyY: -2, face: 'angry' }, h: { armF: [0.6, 0.1], armB: [0.5, 0.15], lean: 0.9, bodyY: 18, legF: [1.4, -2.0], legB: [-0.2, -1.0], face: 'angry' }, f: { lean: 0.8, bodyY: 16 } },
+  wr_airLariat: { limb: 'handF', air: 1, heavy: 1, w: { armF: [-1.0, 0.2], armB: [0.6, 1.6], lean: -0.3, legF: [1.0, -1.5], legB: [0.4, -1.2] }, h: { armF: [1.6, 0.02], armB: [0.3, 1.8], lean: 0.4, face: 'angry' }, f: { armF: [2.2, 0.05], lean: 0.45 } },
+  wr_dropkickBack: { limb: 'feet', air: 1, heavy: 1, w: { lean: -0.2, legF: [1.2, -2.0], legB: [1.0, -2.0] }, h: { lean: 1.2, legF: [-1.4, -0.05], legB: [-1.5, -0.05], armF: [2.2, 0.5], armB: [2.0, 0.6], face: 'angry' }, f: { lean: 1.0, legF: [-1.3, -0.3], legB: [-1.4, -0.3] } },
+  wr_bellyUp: { limb: 'chest', air: 1, heavy: 1, w: { lean: 0.4, armF: [1.2, 1.2], armB: [1.1, 1.3] }, h: { lean: -1.0, armF: [-0.8, 0.6], armB: [-1.0, 0.6], legF: [0.8, -1.0], legB: [0.4, -0.8], face: 'angry' }, f: { lean: -0.8 } },
+  wr_senton: { limb: 'chest', air: 1, heavy: 1, w: { lean: 0.3, legF: [1.4, -2.0], legB: [1.2, -1.9], armF: [2.6, 0.6], armB: [2.5, 0.6] }, h: { lean: -0.45, legF: [1.45, -0.2], legB: [1.35, -0.25], armF: [2.4, 0.4], armB: [2.3, 0.45], bodyY: -6, face: 'angry' }, f: { lean: -0.35 } },
+
+  // ===== LUCHADOR: lucha libre =====
+  lx_bigBoot: { limb: 'footF', w: { legF: [1.5, -2.4], legB: [-0.1, -0.3], lean: -0.2, armF: [1.2, 1.4], armB: [0.8, 1.5] }, h: { legF: [1.85, -0.02], legB: [-0.3, -0.1], lean: -0.6, armF: [0.3, 1.2], armB: [-0.6, 1.2], face: 'angry' }, f: { legF: [1.7, -0.3], lean: -0.5 } },
+  lx_euroUpper: { limb: 'handF', w: { armF: [0.3, 2.0], lean: 0.4, bodyY: 6, legF: [0.9, -1.2] }, h: { armF: [2.6, 1.2], lean: -0.15, bodyY: -4, face: 'angry' }, x: { armF: [3.0, 0.8], lean: -0.25, bodyY: -5 }, f: { armF: [2.8, 1.0], lean: -0.15 } },
+  lx_chopBlock: { limb: 'footF', w: { lean: 0.2, bodyY: 6, legF: [1.2, -2.0] }, h: { lean: -0.6, bodyY: 22, legF: [1.5, -0.02], legB: [1.0, -1.6], armF: [-0.6, 0.4], armB: [-0.8, 0.4], face: 'angry' }, f: { lean: -0.5, bodyY: 20 } },
+  lx_flipUp: { limb: 'footF', heavy: 1, spin: { turns: -1, from: 'h', to: 'x' }, w: { bodyY: 12, lean: 0.4, legF: [1.3, -2.2], legB: [0.6, -2.0], armF: [2.6, 0.6], armB: [2.5, 0.6] }, h: { bodyY: -8, lean: -0.5, legF: [2.5, -0.05], legB: [0.5, -0.4], armF: [-0.6, 0.5], armB: [-0.8, 0.5], face: 'angry' }, f: { bodyY: -2 } },
+  lx_kipUp: { limb: 'feet', heavy: 1, w: { lean: -0.6, bodyY: 18, legF: [1.6, -2.2], legB: [1.4, -2.2], armF: [2.6, 1.6], armB: [2.5, 1.6] }, h: { lean: -1.2, bodyY: 24, legF: [1.6, -0.05], legB: [-1.6, -0.05], armF: [2.8, 1.8], armB: [2.7, 1.8], face: 'angry' }, f: { lean: -0.8, bodyY: 18 } },
+  lx_crossbody: { air: 1, heavy: 1, w: { lean: 0.4, armF: [2.2, 0.8], armB: [2.0, 0.9], legF: [1.2, -1.8] }, h: { lean: 1.45, armF: [2.4, 0.15], armB: [0.8, 0.2], legF: [-0.8, -0.1], legB: [-1.4, -0.1], face: 'angry' }, f: { lean: 1.2 } },
+  lx_rearSpin: { limb: 'handB', air: 1, spin: { turns: 1, from: 'w', to: 'h' }, w: { armB: [0.8, 1.4], armF: [1.2, 1.2], legF: [1.1, -1.5] }, h: { armB: [-1.6, 0.05], armF: [1.6, 0.6], lean: -0.2, face: 'angry' }, f: { armB: [-1.8, 0.2] } },
+  lx_headscissor: { limb: 'feet', air: 1, w: { legF: [1.0, -1.8], legB: [0.6, -1.6], lean: 0.3 }, h: { legF: [2.85, -0.05], legB: [2.1, -0.4], lean: -0.4, armF: [0.5, 1.1], armB: [-0.4, 1.1], face: 'angry' }, x: { legF: [2.4, -0.3], legB: [2.9, -0.05] }, f: { legF: [1.6, -1.0], legB: [1.4, -1.0] } },
+
+  // ===== PABLO: ninja =====
+  nj_whirl: { limb: 'footF', air: 1, spin: { turns: 2, from: 'h', to: 'x' }, w: { legF: [1.2, -2.1], legB: [0.8, -1.9], armF: [1.6, 1.8], armB: [1.4, 1.9] }, h: { legF: [1.6, -0.05], legB: [1.2, -2.0], armF: [1.8, 1.8], armB: [1.6, 1.9], face: 'angry' }, f: { legF: [1.2, -1.0] } },
+  nj_backCut: { limb: 'handB', air: 1, w: { armB: [2.6, 0.3], armF: [1.2, 1.4], lean: 0.2, legF: [1.1, -1.5] }, h: { armB: [-1.0, 0.05], armF: [1.4, 1.0], lean: -0.3, face: 'angry' }, f: { armB: [-0.7, 0.2] } },
+  nj_diveKick: { limb: 'footF', air: 1, heavy: 1, w: { legF: [1.6, -2.3], legB: [0.6, -1.6], lean: -0.1, armF: [2.2, 1.0] }, h: { legF: [0.7, -0.02], legB: [1.5, -1.9], lean: -0.55, armF: [2.4, 0.6], armB: [-1.0, 0.8], face: 'angry' }, m: { legF: [0.7, -0.02], lean: -0.55 }, f: { legF: [0.8, -0.4], lean: -0.4 } },
+
+  // ===== CHUPACABRAS: garras, púas, cola y colmillos =====
+  cb_rake1: { limb: 'handF', w: { armF: [2.6, 0.4], armB: [0.8, 1.6], lean: -0.1 }, h: { armF: [1.2, 0.1], lean: 0.3, legF: [0.6, -0.7], legB: [-0.5, -0.2], face: 'angry' }, f: { armF: [0.9, 0.3] } },
+  cb_rake2: { limb: 'handB', w: { armB: [2.6, 0.4], armF: [0.8, 1.6], lean: -0.1 }, h: { armB: [1.1, 0.1], lean: 0.35, legF: [0.6, -0.7], legB: [-0.5, -0.2], face: 'angry' }, f: { armB: [0.85, 0.3] } },
+  cb_rake: { limb: 'handF', w: { armF: [0.2, 1.2], lean: 0.4, bodyY: 4 }, h: { armF: [1.6, 0.2], lean: 0.25, face: 'angry' }, x: { armF: [2.4, 0.1], lean: 0.05 }, f: { armF: [2.5, 0.3] } },
+  cb_clawUp: { limb: 'handF', w: { armF: [-0.6, 1.0], lean: 0.3, bodyY: 4 }, h: { armF: [2.4, 0.05], lean: -0.15, face: 'angry' }, x: { armF: [3.0, 0.1], lean: -0.25 }, f: { armF: [3.1, 0.3] } },
+  cb_dig: { limb: 'hands', base: 'crouch', w: { lean: 0.9, bodyY: 14, armF: [1.6, 1.0], armB: [1.2, 1.2] }, h: { lean: 1.0, bodyY: 16, armF: [0.9, 0.1], armB: [1.6, 1.0], face: 'angry' }, m: { armF: [1.6, 1.0], armB: [0.9, 0.1] }, x: { armF: [0.9, 0.1], armB: [1.6, 1.0] }, f: { lean: 0.9 } },
+  cb_lunge: { limb: 'head', w: { lean: 0.5, bodyY: 4, armF: [-0.4, 0.8], armB: [-0.6, 0.8] }, h: { lean: 1.05, bodyX: 12, armF: [-0.8, 0.4], armB: [-1.0, 0.4], legF: [1.2, -1.0], legB: [-1.1, -0.2], face: 'angry' }, m: { lean: 1.0, bodyX: 13 }, f: { lean: 0.7, bodyX: 10 } },
+  cb_leapBite: { limb: 'head', heavy: 1, w: { bodyY: 14, lean: 0.5, legF: [1.3, -2.2], legB: [0.6, -2.0] }, h: { bodyY: -14, lean: -0.7, head: -0.5, armF: [1.8, 0.8], armB: [1.6, 0.9], legF: [0.1, -0.1], legB: [-0.1, -0.2], face: 'angry' }, x: { bodyY: -18, lean: -0.8 }, f: { bodyY: -8, lean: -0.5 } },
+  cb_quills: { base: 'crouch', heavy: 1, w: { lean: 0.4, bodyY: 6 }, h: { lean: 1.0, bodyY: 14, armF: [0.4, 0.3], armB: [0.3, 0.3], legF: [1.3, -2.0], legB: [0.4, -1.6], face: 'angry' }, f: { lean: 0.9, bodyY: 12 } },
+  cb_spinesOut: { air: 1, spin: { turns: 1, from: 'h', to: 'x' }, w: { lean: 0.3, legF: [1.4, -2.0], legB: [1.0, -1.8] }, h: { lean: 0.9, legF: [1.8, -2.3], legB: [1.6, -2.2], armF: [2.2, 0.3], armB: [-2.2, 0.3], face: 'angry' }, f: { lean: 0.5 } },
+  cb_biteAir: { limb: 'head', air: 1, heavy: 1, w: { lean: -0.3, armF: [2.2, 0.8], armB: [2.0, 0.9], legF: [1.2, -1.6] }, h: { lean: 1.0, bodyX: 6, armF: [1.4, 0.3], armB: [1.2, 0.4], face: 'angry' }, f: { lean: 0.85 } },
+  cb_sting: { limb: 'tail', air: 1, w: { lean: -0.2, tail: 0.9, legF: [1.2, -1.6] }, h: { lean: 0.55, tail: -0.05, legF: [1.0, -1.4], legB: [0.4, -1.2], face: 'angry' }, f: { lean: 0.45, tail: 0.1 } },
+  cb_spineUp: { air: 1, w: { lean: 0.2, legF: [1.2, -1.6], legB: [0.5, -1.3] }, h: { lean: 0.8, bodyY: 4, armF: [0.8, 1.2], armB: [0.6, 1.3], face: 'angry' }, f: { lean: 0.6 } },
+  cb_stingDown: { limb: 'tail', air: 1, heavy: 1, w: { lean: -0.2, tail: 1.2, legF: [1.4, -2.0], legB: [1.2, -1.9] }, h: { lean: 0.15, tail: -1.25, legF: [0.9, -1.4], legB: [0.5, -1.2], face: 'angry' }, f: { lean: 0.1, tail: -1.0 } },
+});
+
+// ---------- golpes ----------
+// Una cadena es solo animación cuando el golpe propio ya existía y lo único repetido era cómo se veía.
+// HB(cuadro inicial, cuadro final, x, y, radio, daño, ángulo, empuje base, crecimiento, opciones)
+const SIG_MOVES = {
+  torito: {
+    ftilt: { anim: 'tr_derrote', dur: 30, hits: [HB(7, 10, 46, -82, 24, 10, 40, 6.5, 10)] },
+    usmash: { anim: 'tr_scoop', dur: 48, chargeAt: 7, hits: [HB(11, 13, 42, -62, 26, 12, 80, 8, 14), HB(13, 17, 10, -118, 30, 15, 88, 8.5, 16, { sfx: 'bighit' })] },
+    // coz: pisa al frente y patea atrás con las dos patas
+    dsmash: { anim: 'tr_buck', dur: 50, chargeAt: 7, hits: [HB(12, 15, -50, -34, 24, 15, 150, 8, 15.5, { sfx: 'bighit' }), HB(12, 15, 40, -10, 24, 12, 35, 7.5, 14)] },
+    nair: { anim: 'tr_buckAir', dur: 36, hits: [HB(5, 9, 44, -40, 24, 10, 45, 6, 10), HB(5, 9, -46, -40, 24, 10, 135, 6, 10)] },
+    fair: { anim: 'tr_airGore', dur: 42, hits: [HB(11, 14, 46, -60, 26, 14, 40, 7.5, 14), HB(11, 14, 40, -30, 20, 14, 290, 5, 11, { meteor: 1 })] },
+    bair: { anim: 'tr_hindKick', dur: 34, land: 10, hits: [HB(7, 10, -50, -60, 26, 13, 145, 8, 13.5, { sfx: 'bighit' })] },
+    uair: { anim: 'tr_hornHook', dur: 32, land: 8, hits: [HB(6, 10, 10, -118, 30, 10, 86, 6.5, 11)] },
+    dair: { anim: 'tr_hoofDrop', dur: 44, land: 17, hits: [HB(12, 16, 10, -10, 26, 14, 270, 6, 12, { meteor: 1, sfx: 'bighit' })] },
+  },
+  daniel: {
+    jab1: 'cp_galope',
+    // rabo de arraia: barre al frente y luego atrás, con las manos en el piso
+    dsmash: { anim: 'cp_rabo', dur: 48, chargeAt: 6, hits: [HB(10, 13, 46, -10, 22, 14, 28, 8, 15.5), HB(15, 18, -46, -10, 22, 14, 152, 8, 15.5)] },
+    nair: { anim: 'cp_parafuso', dur: 36, hits: [HB(4, 8, 0, -52, 40, 10, 45, 6, 10), HB(9, 20, 0, -52, 36, 6, 45, 4, 7)] },
+    bair: { anim: 'cp_chapa', dur: 32, hits: [HB(6, 9, -48, -40, 24, 12, 145, 7.5, 13.5)] },
+    uair: { anim: 'cp_queixadaAir', dur: 32, hits: [HB(5, 10, 14, -112, 28, 9, 86, 6.5, 11)] },
+    dair: { anim: 'cp_pisao', dur: 42, hits: [HB(12, 16, 6, -4, 24, 13, 270, 6, 12, { meteor: 1 })] },
+  },
+  chilazo: {
+    jab1: 'ch_flick', jab2: 'ch_backhand',
+    ftilt: { anim: 'ch_taconazo', dur: 28, hits: [HB(6, 9, 48, -30, 22, 9, 40, 6, 10)] },
+    utilt: { anim: 'ch_tallo', dur: 28, hits: [HB(5, 8, 14, -108, 24, 8, 88, 6.5, 9.5), HB(8, 11, 0, -120, 26, 8, 92, 6.5, 9.5)] },
+    dtilt: { anim: 'ch_tacon', dur: 22, hits: [HB(5, 8, 42, -6, 20, 7, 80, 5.5, 6.5)] },
+    fsmash: { anim: 'ch_giro', dur: 50, chargeAt: 8, hits: [HB(16, 19, 54, -60, 26, 16, 38, 8.5, 17, { sfx: 'bighit' })] },
+    // la llama sube del chile como columna
+    usmash: { anim: 'ch_flama', dur: 46, chargeAt: 6, hits: [HB(11, 13, 20, -90, 26, 14, 88, 8.5, 16), HB(13, 17, 0, -128, 34, 15, 90, 8.5, 16, { sfx: 'bighit', vfx: 1 })] },
+    // zapateado: varios taconazos y el remate a los dos lados
+    dsmash: { anim: 'ch_zapateado', dur: 50, chargeAt: 6, hits: [HB(9, 15, 0, -12, 40, 2, 80, 3, 0, { rehit: 3, grp: 1, vfx: 1 }), HB(16, 18, 40, -10, 24, 10, 30, 8, 15), HB(16, 18, -40, -10, 24, 10, 150, 8, 15)] },
+    nair: { anim: 'ch_rehilete', dur: 36, hits: [HB(4, 8, 0, -56, 42, 10, 45, 6, 10), HB(9, 20, 0, -56, 36, 6, 45, 4, 7)] },
+    fair: { anim: 'ch_taconAire', dur: 42, hits: [HB(11, 13, 44, -80, 24, 12, 45, 7, 13), HB(14, 17, 40, -30, 22, 14, 285, 5, 11, { meteor: 1 })] },
+    // pompazo: empuja para atrás con el cuerpo de chile
+    bair: { anim: 'ch_trasero', dur: 32, hits: [HB(6, 9, -34, -42, 28, 12, 145, 7.5, 13.5, { vfx: 1 })] },
+    uair: { anim: 'ch_sombreroUp', dur: 30, hits: [HB(5, 9, 10, -115, 30, 9, 86, 6.5, 11)] },
+    // trompo: gira sobre el tacón y taladra hacia abajo
+    dair: { anim: 'ch_trompo', dur: 44, land: 16, hits: [HB(10, 18, 0, -8, 24, 2, 270, 3, 0, { rehit: 3, grp: 1 }), HB(19, 21, 0, -8, 26, 8, 270, 6, 12, { meteor: 1, vfx: 1 })] },
+  },
+  nicole: {
+    dsmash: { anim: 'ni_starBurst', dur: 48, chargeAt: 6, hits: [HB(10, 13, 50, -10, 26, 14, 28, 8, 15.5, { vfx: 1, effect: 'elec' }), HB(10, 13, -50, -10, 26, 14, 152, 8, 15.5, { vfx: 1, effect: 'elec' })] },
+    nair: { anim: 'tk_crescentAir', dur: 36, hits: [HB(4, 8, 0, -60, 40, 10, 45, 6, 10), HB(9, 18, 0, -60, 34, 6, 45, 4, 7)] },
+    // patada lateral: la punta del pie manda lejos y de lado, sin meteoro
+    fair: { anim: 'tk_yeopChagi', dur: 40, land: 12, hits: [HB(10, 12, 52, -58, 24, 14, 38, 7.5, 14), HB(13, 17, 46, -58, 22, 8, 45, 5.5, 8)] },
+    bair: { anim: 'tk_dwiHuryeo', dur: 34, hits: [HB(7, 10, -46, -62, 24, 12, 145, 7.5, 13.5)] },
+    dair: { anim: 'tk_axeAir', dur: 42, hits: [HB(12, 16, 30, -20, 24, 13, 270, 6, 12, { meteor: 1 })] },
+  },
+  dino: {
+    ftilt: { anim: 'dn_armSwipe', dur: 30, hits: [HB(7, 10, 50, -70, 24, 10, 36, 6, 10, { effect: 'slash' })] },
+    dtilt: { anim: 'dn_lowBite', dur: 24, hits: [HB(6, 9, 52, -14, 22, 8, 75, 5.5, 6.5)] },
+    dash: { anim: 'dn_stampede', dur: 38, hits: [HB(6, 10, 40, -60, 26, 10, 55, 7.5, 8.5), HB(13, 16, 52, -70, 26, 8, 45, 7, 8, { sfx: 'bighit' })] },
+    nair: { anim: 'dn_bodySpin', dur: 38, hits: [HB(5, 9, 0, -50, 46, 11, 45, 6.5, 10.5), HB(10, 20, 0, -50, 40, 6, 45, 4, 7)] },
+    fair: { anim: 'dn_skyBite', dur: 44, hits: [HB(11, 14, 52, -60, 28, 14, 40, 7.5, 14, { sfx: 'bighit' }), HB(11, 14, 44, -30, 22, 14, 285, 5, 11, { meteor: 1 })] },
+    dair: { anim: 'dn_stompAir', dur: 44, land: 18, hits: [HB(13, 17, 0, -4, 30, 14, 270, 6, 12.5, { meteor: 1, sfx: 'bighit' })] },
+  },
+  mariachi: {
+    dsmash: { anim: 'mr_guitarSweep', guitar: 1, dur: 48, chargeAt: 6, hits: [HB(10, 13, 52, -14, 26, 14, 28, 8, 15.5), HB(15, 18, -52, -14, 26, 13, 152, 8, 15.5)] },
+    nair: { anim: 'mr_guitarSpin', guitar: 1, dur: 36, hits: [HB(5, 9, 0, -60, 44, 10, 45, 6, 10), HB(10, 20, 0, -60, 38, 6, 45, 4, 7)] },
+    bair: { anim: 'mr_guitarBack', guitar: 1, dur: 34, hits: [HB(7, 10, -54, -55, 28, 13, 145, 7.5, 13.5, { sfx: 'bighit' })] },
+    uair: { anim: 'mr_guitarArc', guitar: 1, dur: 32, hits: [HB(5, 10, 14, -115, 30, 9, 86, 6.5, 11)] },
+    dair: { anim: 'mr_guitarDrop', guitar: 1, dur: 42, hits: [HB(12, 16, 10, -6, 28, 14, 270, 6, 12, { meteor: 1, sfx: 'bighit' })] },
+  },
+  nacho: {
+    fair: { anim: 'bx_airOverhand', dur: 42, hits: [HB(10, 13, 44, -66, 25, 14, 40, 7.5, 14, { sfx: 'bighit' }), HB(10, 13, 40, -36, 22, 14, 285, 5, 11, { meteor: 1 })] },
+    dair: { anim: 'bx_downPunch', dur: 40, hits: [HB(11, 15, 14, -10, 24, 13, 270, 6, 12, { meteor: 1, sfx: 'bighit' })] },
+  },
+  axo: {
+    jab1: 'ax_paddle',
+    utilt: { anim: 'ax_gillToss', dur: 28, hits: [HB(5, 7, 24, -84, 22, 8, 88, 6.5, 9.5), HB(7, 10, 6, -108, 24, 8, 92, 6.5, 9.5)] },
+    dtilt: { anim: 'ax_mudSlap', dur: 22, hits: [HB(5, 8, 50, -8, 22, 7, 78, 5.5, 6.5, { col: '#a9def9' })] },
+    // panzazo resbalando como en el agua
+    dash: { anim: 'ax_bellySlide', dur: 38, hits: [HB(5, 14, 40, -20, 24, 2, 60, 3, 0, { rehit: 4, grp: 1 }), HB(15, 18, 44, -20, 26, 7, 40, 7, 7)] },
+    fsmash: { anim: 'ax_bigSplash', dur: 48, chargeAt: 8, hits: [HB(15, 18, 56, -50, 28, 16, 38, 8.5, 17, { sfx: 'bighit' })] },
+    usmash: { anim: 'ax_bubbleUp', dur: 46, chargeAt: 6, hits: [HB(11, 13, 16, -90, 26, 13, 88, 8.5, 16), HB(13, 18, 0, -130, 34, 15, 90, 8.5, 16, { vfx: 1, col: '#a9def9', sfx: 'bighit' })] },
+    dsmash: { anim: 'ax_tailSweep', dur: 48, chargeAt: 6, hits: [HB(10, 13, 46, -12, 24, 14, 28, 8, 15.5, { vfx: 1 }), HB(12, 15, -46, -12, 24, 14, 152, 8, 15.5, { vfx: 1 })] },
+    nair: { anim: 'ax_curl', dur: 36, hits: [HB(4, 8, 0, -45, 40, 10, 45, 6, 10), HB(9, 20, 0, -45, 34, 6, 45, 4, 7)] },
+    fair: { anim: 'ax_flipperSlap', dur: 42, hits: [HB(11, 14, 44, -66, 26, 13, 40, 7.5, 13.5), HB(11, 14, 38, -34, 22, 13, 285, 5, 11, { meteor: 1 })] },
+    bair: { anim: 'ax_tailBack', dur: 32, hits: [HB(6, 9, -46, -40, 26, 12, 145, 7.5, 13.5)] },
+    uair: { anim: 'ax_flipperClap', dur: 30, hits: [HB(5, 9, 4, -114, 30, 9, 86, 6.5, 11)] },
+    dair: { anim: 'ax_splashDown', dur: 42, hits: [HB(12, 16, 0, -10, 30, 13, 270, 6, 12, { meteor: 1, col: '#a9def9' })] },
+  },
+  puentin: {
+    nair: { anim: 'to_chicuelina', dur: 36, hits: [HB(5, 9, 0, -60, 42, 10, 45, 6, 10), HB(10, 20, 0, -60, 36, 6, 45, 4, 7)] },
+    bair: { anim: 'to_capoteBack', dur: 32, hits: [HB(6, 9, -50, -50, 26, 12, 145, 7.5, 13.5)] },
+    // descabello: el estoque hacia abajo
+    dair: { anim: 'to_descabello', estoque: 1, dur: 42, hits: [HB(12, 15, 6, -6, 18, 13, 270, 6, 12, { meteor: 1, effect: 'slash' })] },
+  },
+  chispa: {
+    dtilt: { anim: 'cs_legPiston', dur: 22, hits: [HB(5, 8, 52, -10, 18, 7, 78, 5.5, 6.5, { effect: 'elec' })] },
+    dash: { anim: 'cs_rocketDash', dur: 36, hits: [HB(6, 10, 34, -50, 26, 10, 55, 7.5, 8.5, { effect: 'elec' }), HB(11, 16, 34, -50, 22, 6, 60, 5, 5, { effect: 'elec' })] },
+    usmash: { anim: 'cs_spring', dur: 46, chargeAt: 6, hits: [HB(11, 13, 10, -110, 28, 14, 88, 8.5, 16, { effect: 'elec' }), HB(13, 16, 0, -135, 32, 15, 90, 8.5, 16, { effect: 'elec', sfx: 'bighit', vfx: 1 })] },
+    dsmash: { anim: 'cs_magnetPulse', dur: 46, chargeAt: 6, hits: [HB(10, 13, 46, -12, 24, 14, 28, 8, 15.5, { effect: 'elec' }), HB(10, 13, -46, -12, 24, 14, 152, 8, 15.5, { effect: 'elec' })] },
+    // sierra: tres vueltas que muelen y una que suelta
+    nair: { anim: 'cs_sawSpin', dur: 38, hits: [HB(4, 14, 0, -60, 40, 2, 45, 3, 0, { rehit: 3, grp: 1 }), HB(15, 17, 0, -60, 42, 6, 45, 6.5, 9)] },
+    fair: { anim: 'cs_drillAir', dur: 42, hits: [HB(9, 16, 46, -62, 22, 1.5, 50, 2.5, 0, { rehit: 3, grp: 1, effect: 'elec' }), HB(17, 19, 50, -62, 25, 7, 40, 7, 12, { effect: 'elec' })] },
+    bair: { anim: 'cs_backPiston', dur: 32, hits: [HB(6, 9, -46, -50, 24, 12, 145, 7.5, 13.5, { effect: 'elec' })] },
+    uair: { anim: 'cs_antennaZap', dur: 30, hits: [HB(5, 9, 0, -118, 30, 9, 86, 6.5, 11, { effect: 'elec' })] },
+    dair: { anim: 'cs_groundPound', dur: 42, hits: [HB(12, 16, 4, -6, 26, 13, 270, 6, 12, { meteor: 1 })] },
+  },
+  michi: {
+    utilt: { anim: 'mc_swatUp', dur: 26, hits: [HB(4, 6, 24, -84, 22, 7, 88, 6, 9), HB(7, 10, 8, -108, 24, 8, 92, 6.5, 9.5)] },
+    dtilt: { anim: 'mc_lowScratch', dur: 20, hits: [HB(4, 7, 46, -8, 18, 6, 80, 5, 6)] },
+    // zarpazos corriendo, como gato con prisa
+    dash: { anim: 'mc_zoomies', dur: 34, hits: [HB(5, 13, 38, -30, 24, 2, 65, 3, 0, { rehit: 4, grp: 1, effect: 'slash' }), HB(14, 17, 40, -30, 24, 6, 45, 7, 7, { effect: 'slash' })] },
+    usmash: { anim: 'mc_arch', dur: 44, chargeAt: 6, hits: [HB(11, 13, 12, -92, 28, 13, 88, 8.5, 16), HB(13, 16, 0, -112, 32, 14, 90, 8.5, 16, { sfx: 'bighit' })] },
+    dsmash: { anim: 'mc_splitScratch', dur: 44, chargeAt: 6, hits: [HB(9, 12, 46, -12, 22, 12, 28, 8, 15, { effect: 'slash' }), HB(13, 16, -46, -12, 22, 12, 152, 8, 15, { effect: 'slash' })] },
+    nair: { anim: 'mc_flurry', dur: 34, hits: [HB(4, 16, 24, -58, 32, 2, 60, 2.5, 0, { rehit: 3, grp: 1, effect: 'slash' }), HB(17, 19, 26, -58, 32, 5, 45, 6.5, 8, { effect: 'slash' })] },
+    fair: { anim: 'mc_pounceAir', dur: 40, hits: [HB(9, 12, 44, -50, 24, 12, 40, 7, 13), HB(9, 12, 38, -26, 20, 12, 285, 5, 10, { meteor: 1 })] },
+    bair: { anim: 'mc_backSwipe', dur: 30, hits: [HB(5, 8, -44, -55, 22, 11, 145, 7.5, 13)] },
+    uair: { anim: 'mc_scratchUp', dur: 30, hits: [HB(4, 10, 8, -112, 28, 2, 86, 3, 0, { rehit: 3, grp: 1 }), HB(11, 13, 8, -115, 30, 5, 88, 6.5, 11)] },
+    dair: { anim: 'mc_pawDrop', dur: 40, hits: [HB(10, 14, 16, -10, 24, 12, 270, 6, 11.5, { meteor: 1 })] },
+  },
+  robes: {
+    // golpe a la lona: la onda sale a los dos lados
+    dsmash: { anim: 'wr_slam', dur: 52, chargeAt: 7, hits: [HB(12, 15, 48, -10, 26, 15, 28, 8.5, 15.5, { vfx: 1, sfx: 'bighit' }), HB(12, 15, -48, -10, 26, 14, 152, 8, 15.5, { vfx: 1 })] },
+    fair: { anim: 'wr_airLariat', dur: 44, hits: [HB(11, 14, 50, -66, 28, 14, 40, 7.5, 14, { sfx: 'bighit' }), HB(11, 14, 40, -34, 22, 14, 285, 5, 11, { meteor: 1 })] },
+    bair: { anim: 'wr_dropkickBack', dur: 36, land: 11, hits: [HB(7, 10, -50, -40, 28, 13, 145, 8, 13.5, { sfx: 'bighit' })] },
+    uair: { anim: 'wr_bellyUp', dur: 32, hits: [HB(6, 10, -4, -104, 32, 10, 86, 6.5, 11)] },
+    // sentón: cae sentado con todo el peso
+    dair: { anim: 'wr_senton', dur: 46, land: 18, hits: [HB(12, 16, 0, -12, 32, 14, 270, 6.5, 12, { meteor: 1, vfx: 1, sfx: 'bighit' })] },
+  },
+  luchador: {
+    ftilt: { anim: 'lx_bigBoot', dur: 28, hits: [HB(6, 9, 52, -70, 22, 9, 36, 6, 10)] },
+    utilt: { anim: 'lx_euroUpper', dur: 28, hits: [HB(5, 7, 30, -82, 22, 8, 88, 6.5, 9.5), HB(7, 10, 10, -108, 24, 8, 92, 6.5, 9.5)] },
+    // barrida a la rodilla: lo tumba
+    dtilt: { anim: 'lx_chopBlock', dur: 26, hits: [HB(6, 9, 50, -10, 20, 6, 80, 4, 2, { trip: 1 })] },
+    fsmash: 'lariat',
+    usmash: { anim: 'lx_flipUp', dur: 48, chargeAt: 6, hits: [HB(11, 13, 24, -84, 26, 14, 88, 8.5, 16), HB(13, 16, 0, -116, 30, 15, 90, 8.5, 16, { sfx: 'bighit', vfx: 1 })] },
+    dsmash: { anim: 'lx_kipUp', dur: 48, chargeAt: 6, hits: [HB(10, 13, 44, -20, 24, 14, 40, 8, 15.5), HB(10, 13, -44, -20, 24, 14, 140, 8, 15.5)] },
+    nair: { anim: 'lx_crossbody', dur: 38, hits: [HB(5, 9, 0, -46, 44, 11, 45, 6.5, 10.5), HB(10, 20, 0, -46, 38, 6, 45, 4, 7)] },
+    bair: { anim: 'lx_rearSpin', dur: 34, hits: [HB(7, 10, -48, -56, 24, 12, 145, 7.5, 13.5)] },
+    uair: { anim: 'lx_headscissor', dur: 32, hits: [HB(5, 8, 16, -112, 28, 6, 86, 5, 6), HB(9, 12, -10, -112, 28, 7, 92, 6.5, 11)] },
+  },
+  pablo: {
+    nair: { anim: 'nj_whirl', dur: 34, hits: [HB(4, 8, 0, -56, 40, 9, 45, 6, 10), HB(9, 18, 0, -56, 34, 5, 45, 4, 7)] },
+    bair: { anim: 'nj_backCut', dur: 30, hits: [HB(5, 8, -46, -50, 24, 11, 145, 7.5, 13.5)] },
+    // patada en picada: baja en diagonal y sale con el pie por delante
+    dair: { anim: 'nj_diveKick', dur: 36, land: 12, dive: [4.5, 9], hits: [HB(10, 18, 34, -14, 22, 10, 300, 5.5, 10, { meteor: 1 })] },
+  },
+  chupa: {
+    jab1: 'cb_rake1', jab2: 'cb_rake2',
+    ftilt: { anim: 'cb_rake', dur: 28, hits: [HB(6, 9, 46, -48, 22, 9, 40, 6, 10)] },
+    utilt: { anim: 'cb_clawUp', dur: 28, hits: [HB(5, 7, 30, -80, 22, 8, 88, 6.5, 9.5, { effect: 'slash' }), HB(7, 10, 8, -108, 24, 8, 92, 6.5, 9.5, { effect: 'slash' })] },
+    // escarba: le avienta tierra a los pies
+    dtilt: { anim: 'cb_dig', dur: 24, hits: [HB(5, 12, 44, -8, 20, 1.5, 70, 2.5, 0, { rehit: 3, grp: 1 }), HB(13, 15, 46, -8, 22, 4, 75, 5.5, 6)] },
+    dash: { anim: 'cb_lunge', dur: 36, hits: [HB(6, 10, 40, -55, 24, 10, 55, 7.5, 8.5, { drain: 0.15 }), HB(11, 16, 40, -55, 20, 6, 60, 5, 5)] },
+    usmash: { anim: 'cb_leapBite', dur: 46, chargeAt: 6, hits: [HB(11, 13, 18, -96, 26, 14, 88, 8.5, 16, { drain: 0.2 }), HB(13, 16, 0, -120, 30, 15, 90, 8.5, 16, { sfx: 'bighit' })] },
+    // eriza las púas de la espalda: pegan a los dos lados
+    dsmash: { anim: 'cb_quills', dur: 46, chargeAt: 6, hits: [HB(10, 13, 46, -16, 24, 14, 28, 8, 15.5, { vfx: 1, effect: 'slash' }), HB(10, 13, -46, -16, 24, 14, 152, 8, 15.5, { vfx: 1, effect: 'slash' })] },
+    nair: { anim: 'cb_spinesOut', dur: 36, hits: [HB(4, 8, 0, -50, 42, 10, 45, 6, 10, { effect: 'slash' }), HB(9, 20, 0, -50, 36, 6, 45, 4, 7, { effect: 'slash' })] },
+    fair: { anim: 'cb_biteAir', dur: 42, hits: [HB(11, 14, 46, -62, 26, 13, 40, 7.5, 13.5, { drain: 0.25 }), HB(11, 14, 40, -32, 22, 13, 285, 5, 11, { meteor: 1 })] },
+    bair: { anim: 'cb_sting', dur: 32, hits: [HB(6, 9, -50, -44, 22, 12, 145, 7.5, 13.5, { effect: 'slash' })] },
+    uair: { anim: 'cb_spineUp', dur: 30, hits: [HB(5, 9, -6, -112, 32, 9, 86, 6.5, 11, { vfx: 1, effect: 'slash' })] },
+    dair: { anim: 'cb_stingDown', dur: 42, hits: [HB(12, 16, -6, -4, 22, 13, 270, 6, 12, { meteor: 1, effect: 'slash' })] },
+  },
+};
+
+// el golpe propio pasa por el ritmo del personaje, como el genérico al que reemplaza
+const _applyMoveKitSig = applyMoveKit;
+applyMoveKit = function (id, base) {
+  _applyMoveKitSig(id, base);
+  const sig = SIG_MOVES[id], T = KIT_TEMPO[id];
+  if (!sig) return;
+  for (const k in sig) {
+    const s = sig[k];
+    if (typeof s === 'string') continue; // solo cambia cómo se ve
+    const b = base[k] || {}, m = Object.assign({}, s, { hits: s.hits.map(h => Object.assign({}, h)) });
+    for (const f of ['air', 'land', 'crouch', 'dashAtk', 'smash', 'chargeAt']) if (m[f] === undefined && b[f] !== undefined) m[f] = b[f];
+    if (T) { retime(m, T.s, T.a, T.r); reforce(m, T.dmg, T.kb, T.rad); }
+    base[k] = m;
+  }
+};
+for (const id in SIG_MOVES) {
+  const st = STYLE[id] = Object.assign({}, STYLE[id] || {});
+  for (const k in SIG_MOVES[id]) { const s = SIG_MOVES[id][k]; st[k] = typeof s === 'string' ? s : s.anim; }
+}
+
 // ---- js/stages.js ----
 // ============================================================
 //  ESCENARIOS (4, interactivos)
@@ -7750,16 +8090,20 @@ SCENERY.temple = {
 // ================================================================
 SCENERY.volcano = {
   light: { dir: [0.25, 0.97], rim: '#ff8a3d', rimA: 0.85, shade: 'rgba(25,5,20,.5)', amb: 'rgba(255,90,30,.07)' },
-  grade: { bloom: 0.26, bloomPow: 3, top: 'rgba(20,10,50,.45)', bottom: 'rgba(255,90,20,.25)', vig: 0.72 },
+  // cielo frío (violeta) contra lava caliente: así la roca y los peleadores se leen contra el fondo
+  grade: { bloom: 0.3, bloomPow: 3, top: 'rgba(40,20,110,.42)', bottom: 'rgba(255,100,30,.22)', vig: 0.58 },
   drawBG(c, cam) {
     const t = this.t, erupt = this.lavaPhase !== 'idle';
     const g = c.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#040306'); g.addColorStop(0.45, '#140709'); g.addColorStop(0.78, '#43110b'); g.addColorStop(1, '#8e3110');
+    g.addColorStop(0, '#0a0718'); g.addColorStop(0.4, '#1d0d26'); g.addColorStop(0.72, '#521810'); g.addColorStop(1, '#b4461a');
     c.fillStyle = g; c.fillRect(0, 0, W, H);
+    // estrellas que se asoman entre el humo
+    c.fillStyle = 'rgba(220,200,255,.55)';
+    for (let i = 0; i < 40; i++) { const sx = ((hash1(i, 41) * W * 1.4 - cam.x * 0.01) % W + W) % W, sy = hash1(i, 42) * H * 0.35; if (Math.sin(t * 0.03 + i * 1.7) > -0.2) c.fillRect(sx, sy, 1.4, 1.4); }
     // humo alto, iluminado por debajo
     const smoke = ART.layer('volc-smoke', 2400, 720, (x, w) => {
       const r = srand(51);
-      for (let i = 0; i < 22; i++) { const cw = 380 + r() * 380, ch = 140 + r() * 90, cx = r() * w, cy = 60 + r() * 260; x.globalAlpha = 0.55 + r() * 0.35; x.drawImage(ART.cloud(300 + i, Math.round(cw), Math.round(ch), '#120a0d', '#5a2216'), cx - cw / 2, cy - ch / 2, cw, ch); }
+      for (let i = 0; i < 22; i++) { const cw = 380 + r() * 380, ch = 140 + r() * 90, cx = r() * w, cy = 60 + r() * 260; x.globalAlpha = 0.55 + r() * 0.35; x.drawImage(ART.cloud(300 + i, Math.round(cw), Math.round(ch), '#130c1c', '#4e1e24'), cx - cw / 2, cy - ch / 2, cw, ch); }
       x.globalAlpha = 1;
     });
     ART.drawLayer(c, smoke, cam, 0.03, 0);
@@ -7783,7 +8127,7 @@ SCENERY.volcano = {
           x.strokeStyle = col; x.lineWidth = lw * (1 - i * 0.08); x.beginPath(); pts.forEach(([a, b], k) => k ? x.lineTo(a, b) : x.moveTo(a, b)); x.stroke();
         }
       }
-      const hz = x.createLinearGradient(0, 420, 0, 720); hz.addColorStop(0, 'rgba(120,30,15,0)'); hz.addColorStop(1, 'rgba(150,45,15,.75)');
+      const hz = x.createLinearGradient(0, 420, 0, 720); hz.addColorStop(0, 'rgba(120,30,15,0)'); hz.addColorStop(1, 'rgba(150,45,15,.5)');
       x.globalCompositeOperation = 'source-atop'; x.fillStyle = hz; x.fillRect(0, 0, w, 720);
     });
     const px = -cam.x * 0.03, py = -cam.y * 0.02;
@@ -7800,12 +8144,32 @@ SCENERY.volcano = {
     }
     c.globalAlpha = 1;
     void py;
+    // relámpagos volcánicos dentro de la columna de ceniza (más seguido en erupción)
+    const bolt = Math.floor(t / 7), fire = hash1(bolt, 71) < (erupt ? 0.18 : 0.025);
+    if (fire) {
+      const r = srand(bolt), a = 1 - (t % 7) / 7;
+      c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; c.lineJoin = 'round';
+      let bx = crX + (r() - 0.5) * 160, by = crY - 120 - r() * 160; const pts = [[bx, by]];
+      for (let k = 0; k < 7; k++) { bx += (r() - 0.5) * 50; by += 14 + r() * 18; pts.push([bx, by]); }
+      for (const [lw, col] of [[9, `rgba(170,140,255,${0.18 * a})`], [3, `rgba(210,200,255,${0.7 * a})`], [1.2, `rgba(255,255,255,${a})`]]) {
+        c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); pts.forEach(([p, q], k) => k ? c.lineTo(p, q) : c.moveTo(p, q)); c.stroke();
+      }
+      ART.drawGlow(c, pts[3][0], pts[3][1], 160, '#b8a8ff', 0.35 * a);
+      c.restore();
+    }
+    // contraluz: un mar de lava lejano detrás de las agujas, para que la roca cercana se recorte
+    const hy = H * 0.74 - cam.y * 0.05;
+    c.save(); c.globalCompositeOperation = 'lighter';
+    const bl = c.createLinearGradient(0, hy - 120, 0, hy + 80);
+    bl.addColorStop(0, 'rgba(255,90,20,0)'); bl.addColorStop(0.7, `rgba(255,120,40,${0.32 + pulse * 0.15})`); bl.addColorStop(1, 'rgba(255,170,80,.4)');
+    c.fillStyle = bl; c.fillRect(0, hy - 120, W, 200);
+    c.restore();
     // agujas de basalto a media distancia, con borde naranja abajo
     const spires = ART.layer('volc-spires', 2600, 720, (x, w) => {
       const r = srand(77);
       for (let i = 0; i < 14; i++) {
         const bx = r() * w, bw = 60 + r() * 90, top = 280 + r() * 200;
-        const sg = x.createLinearGradient(0, top, 0, 720); sg.addColorStop(0, '#1d0e10'); sg.addColorStop(0.75, '#2c1210'); sg.addColorStop(1, '#8a2c10');
+        const sg = x.createLinearGradient(0, top, 0, 720); sg.addColorStop(0, '#130c16'); sg.addColorStop(0.7, '#22121a'); sg.addColorStop(1, '#a8381a');
         x.fillStyle = sg; x.beginPath(); x.moveTo(bx - bw, 720); x.lineTo(bx - bw * 0.35, top + 40); x.lineTo(bx - bw * 0.1, top); x.lineTo(bx + bw * 0.2, top + 30); x.lineTo(bx + bw, 720); x.closePath(); x.fill();
         x.strokeStyle = 'rgba(255,110,40,.35)'; x.lineWidth = 2; x.beginPath(); x.moveTo(bx + bw * 0.2, top + 30); x.lineTo(bx + bw, 720); x.stroke();
       }
@@ -7835,7 +8199,7 @@ SCENERY.volcano = {
       const edge = Math.max(Math.abs(lx) / (q / 2), Math.abs(ly) / (q * 0.433));
       const n = fbm2(x / 26, y / 26, 4, 3, 10);
       const b = 38 + n * 30 + hash2(((cx % 10) + 10) % 10, cy, 7) * 16;
-      return edge > 0.86 ? [18, 10, 10] : [b + 8, b * 0.78, b * 0.72];
+      return edge > 0.86 ? [190, 70, 26] : [b * 0.92, b * 0.84, b * 0.95]; // juntas con brillo de magma
     };
     const body = ART.bake('volc-body', s.x - 30, s.y - 10, s.w + 60, 300, x => {
       // masa rocosa inferior con estalactitas
@@ -7844,7 +8208,7 @@ SCENERY.volcano = {
       for (let k = 0; k <= 30; k++) { const tt = k / 30, xx = lerp(s.x, s.x + s.w, tt), dd = Math.sin(tt * Math.PI); x.lineTo(xx + (r() - 0.5) * 10, s.y + 60 + dd * 170 * (0.6 + r() * 0.5) + (k % 3 === 0 ? 30 * dd : 0)); }
       x.lineTo(s.x + s.w, s.y + 50); x.closePath();
       x.save(); x.clip();
-      x.fillStyle = ART.pattern(x, 'volc-rock2', 256, SC.rockTex('vr', '#3d2a26', '#140b0b', '#6b3a2a', 0.08)); x.fillRect(s.x - 30, s.y, s.w + 60, 300);
+      x.fillStyle = ART.pattern(x, 'volc-rock3', 256, SC.rockTex('vr3', '#2c2531', '#0c0a10', '#5b4652', 0.08)); x.fillRect(s.x - 30, s.y, s.w + 60, 300);
       const lg = x.createLinearGradient(0, s.y + 50, 0, s.y + 290); lg.addColorStop(0, 'rgba(0,0,0,.35)'); lg.addColorStop(0.7, 'rgba(90,20,5,.2)'); lg.addColorStop(1, 'rgba(255,90,20,.55)');
       x.fillStyle = lg; x.fillRect(s.x - 30, s.y, s.w + 60, 300);
       x.restore();
@@ -7853,13 +8217,16 @@ SCENERY.volcano = {
       for (let xx = s.x; xx < s.x + s.w; ) {
         const cw = 22 + r2() * 20, h = 58 + r2() * 10, v = r2();
         const g = x.createLinearGradient(xx, 0, xx + cw, 0);
-        g.addColorStop(0, `rgb(${58 + v * 20},${36 + v * 12},${32 + v * 10})`); g.addColorStop(0.5, `rgb(${40 + v * 14},${25 + v * 8},${22 + v * 6})`); g.addColorStop(1, '#170d0c');
+        g.addColorStop(0, `rgb(${62 + v * 22},${54 + v * 18},${66 + v * 18})`); g.addColorStop(0.18, `rgb(${92 + v * 30},${80 + v * 24},${94 + v * 24})`); g.addColorStop(0.5, `rgb(${36 + v * 14},${30 + v * 10},${40 + v * 12})`); g.addColorStop(1, '#0b090e');
         x.fillStyle = g; x.fillRect(xx, s.y + 8, Math.min(cw, s.x + s.w - xx), h);
+        // obsidiana: reflejo naranja de la lava en la base de cada prisma
+        const lgp = x.createLinearGradient(0, s.y + 8 + h * 0.5, 0, s.y + 8 + h); lgp.addColorStop(0, 'rgba(255,110,40,0)'); lgp.addColorStop(1, 'rgba(255,120,50,.32)');
+        x.fillStyle = lgp; x.fillRect(xx, s.y + 8, Math.min(cw, s.x + s.w - xx), h);
         xx += cw;
       }
       SC.aoLine(x, s.x, s.y + 12, s.w, 18, 0.5);
       // superficie: tapas hexagonales
-      x.fillStyle = ART.pattern(x, 'volc-hex2', 260, hexTex); x.fillRect(s.x, s.y, s.w, 12);
+      x.fillStyle = ART.pattern(x, 'volc-hex3', 260, hexTex); x.fillRect(s.x, s.y, s.w, 12);
       const tg = x.createLinearGradient(0, s.y, 0, s.y + 12); tg.addColorStop(0, 'rgba(255,170,120,.18)'); tg.addColorStop(1, 'rgba(0,0,0,.3)');
       x.fillStyle = tg; x.fillRect(s.x, s.y, s.w, 12);
     });
@@ -7885,17 +8252,31 @@ SCENERY.volcano = {
       x.beginPath(); x.moveTo(-w / 2, 0); x.lineTo(w / 2, 0); x.lineTo(w / 2 - 10, 14);
       for (let k = 0; k <= 8; k++) x.lineTo(lerp(w / 2 - 14, -w / 2 + 14, k / 8), 20 + Math.sin(k / 8 * Math.PI) * (30 + r() * 20));
       x.lineTo(-w / 2 + 10, 14); x.closePath();
-      x.fillStyle = ART.pattern(x, 'volc-rock2', 256, SC.rockTex('vr', '#3d2a26', '#140b0b', '#6b3a2a', 0.08)); x.fill();
+      x.fillStyle = ART.pattern(x, 'volc-rock3', 256, SC.rockTex('vr3', '#2c2531', '#0c0a10', '#5b4652', 0.08)); x.fill();
       const g = x.createLinearGradient(0, 0, 0, 70); g.addColorStop(0, 'rgba(0,0,0,.1)'); g.addColorStop(1, 'rgba(255,90,20,.5)'); x.fillStyle = g; x.fill();
-      x.fillStyle = ART.pattern(x, 'volc-hex2', 260, hexTex); x.fillRect(-w / 2, 0, w, 6);
+      x.fillStyle = ART.pattern(x, 'volc-hex3', 260, hexTex); x.fillRect(-w / 2, 0, w, 6);
       x.strokeStyle = 'rgba(255,140,40,.9)'; x.lineWidth = 1.6; x.beginPath(); x.moveTo(-40, 16); x.lineTo(-20, 30); x.lineTo(-26, 46); x.moveTo(30, 14); x.lineTo(40, 34); x.stroke();
     });
     for (const p of this.plats) { c.save(); c.translate(p.x + p.w / 2, p.y); ART.blit(c, chunk); c.restore(); ART.drawGlow(c, p.x + p.w / 2, p.y + 50, 60, '#ff5a1a', 0.35); }
+    // filo iluminado: la orilla de lo que se pisa siempre se lee contra el fondo
+    c.save(); c.globalCompositeOperation = 'lighter';
+    const heat = 0.55 + Math.sin(t * 0.06) * 0.12 + (this.lavaPhase !== 'idle' ? 0.2 : 0);
+    c.fillStyle = `rgba(255,190,130,${0.45 * heat})`; c.fillRect(s.x, s.y, s.w, 2);
+    c.fillStyle = `rgba(255,120,50,${0.16 * heat})`; c.fillRect(s.x, s.y - 3, s.w, 3);
+    for (const p of this.plats) { c.fillStyle = `rgba(255,190,130,${0.5 * heat})`; c.fillRect(p.x + 2, p.y, p.w - 4, 2); }
+    // gotas de lava que escurren de las estalactitas y caen
+    for (let i = 0; i < 6; i++) {
+      const dx = s.x + s.w * (0.18 + 0.64 * hash1(i, 91)), top = s.y + 150 + hash1(i, 92) * 80, per = 110 + (i * 37) % 70, k = ((t + i * 41) % per) / per;
+      const dy = top + (k < 0.35 ? 0 : (k - 0.35) * (k - 0.35) * 2400), grow = Math.min(1, k / 0.35);
+      ART.drawGlow(c, dx, dy, 14, '#ff6a1a', 0.6);
+      c.fillStyle = '#ffd27a'; c.beginPath(); c.ellipse(dx, dy, 2.2 + grow, 3 + grow * 2.5, 0, 0, TAU); c.fill();
+    }
+    c.restore();
   },
   drawFG(c) {
     const y = this.lavaY, t = this.t;
     // resplandor sobre la superficie
-    ART.drawGlow(c, 0, y, 1300, '#ff5a1a', 0.35 + (this.lavaPhase !== 'idle' ? 0.25 : 0));
+    ART.drawGlow(c, 0, y + 60, 1000, '#ff5a1a', 0.16 + (this.lavaPhase !== 'idle' ? 0.18 : 0));
     const g = c.createLinearGradient(0, y - 6, 0, y + 420);
     g.addColorStop(0, '#fff0b0'); g.addColorStop(0.03, '#ffb238'); g.addColorStop(0.12, '#ff6a00'); g.addColorStop(0.45, '#b52a00'); g.addColorStop(1, '#4a0c00');
     c.fillStyle = g;
@@ -7915,6 +8296,14 @@ SCENERY.volcano = {
       if (k < 0.8) continue;
       c.strokeStyle = `rgba(255,220,140,${(1 - k) * 4})`; c.lineWidth = 2; c.beginPath(); c.arc(bx, y + 2, 4 + (k - 0.8) * 60, Math.PI, 0); c.stroke();
     }
+    // brasas grandes y desenfocadas muy cerca de la cámara: dan profundidad
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 14; i++) {
+      const per = 520 + (i * 97) % 300, k = ((t * (1 + (i % 3) * 0.4) + i * 137) % per) / per;
+      const bx = -1000 + hash1(i, 61) * 2000 + Math.sin(t * 0.012 + i) * 60, by = y - 40 - k * 1100;
+      ART.drawGlow(c, bx, by, 16 + (i % 4) * 7, i % 3 ? '#ff8a3d' : '#ffd27a', 0.45 * Math.sin(k * Math.PI));
+    }
+    c.restore();
     if (this.lavaPhase === 'warn') { c.fillStyle = `rgba(255,80,0,${0.15 + Math.sin(t * 0.4) * 0.1})`; c.fillRect(-2000, -40, 4000, 40); }
   },
 };
@@ -8386,6 +8775,81 @@ SCENERY.city = {
           x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(wx + 14, wy, 2, 26);
         }
       }
+      // estructura: la fachada deja de ser una cuadrícula plana
+      // climas de ventana y macetas en algunos marcos
+      for (let wy = s.y + 40; wy < s.y + s.h - 20; wy += 46) for (let wx = s.x + 24; wx < s.x + s.w - 30; wx += 52) {
+        const hv = hash2(wx | 0, wy | 0, idx + 50);
+        if (hv > 0.9) { const ag = x.createLinearGradient(0, wy + 26, 0, wy + 36); ag.addColorStop(0, '#9aa3b8'); ag.addColorStop(1, '#4a5266'); x.fillStyle = ag; x.fillRect(wx + 3, wy + 26, 24, 10); x.fillStyle = 'rgba(0,0,0,.35)'; for (let k = 5; k < 24; k += 4) x.fillRect(wx + 3 + k, wy + 28, 1.5, 6); x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(wx + 3, wy + 36, 24, 3); }
+        else if (hv > 0.86) { x.fillStyle = '#7a3e2c'; x.fillRect(wx + 4, wy + 25, 22, 6); x.fillStyle = '#2f6b3a'; for (let k = 0; k < 5; k++) { x.beginPath(); x.arc(wx + 7 + k * 4, wy + 23 - (k % 2) * 2, 3.4, 0, TAU); x.fill(); } x.fillStyle = '#e63946'; x.beginPath(); x.arc(wx + 12, wy + 20, 1.8, 0, TAU); x.arc(wx + 20, wy + 21, 1.8, 0, TAU); x.fill(); }
+      }
+      // pilastras cada cuatro ventanas
+      for (let px = s.x + 65 + 52 * 3; px < s.x + s.w - 40; px += 52 * 4) {
+        const pl = x.createLinearGradient(px - 15, 0, px + 15, 0);
+        pl.addColorStop(0, '#59627e'); pl.addColorStop(0.25, '#7a84a2'); pl.addColorStop(0.6, '#3d4560'); pl.addColorStop(1, '#1b2034');
+        x.fillStyle = pl; x.fillRect(px - 15, s.y + 14, 30, s.h - 14);
+        x.fillStyle = withAlpha(s.tint, 0.45); x.fillRect(px - 15, s.y + 14, 30, s.h - 14);
+        x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(px - 11, s.y + 14, 1.5, s.h - 14);
+        x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(px + 15, s.y + 14, 6, s.h - 14);
+      }
+      // cornisas cada cinco pisos (con la sombra que dejan abajo)
+      for (let f = 4, wy = s.y + 40 + 46 * 4; wy < s.y + s.h - 60; f += 5, wy += 46 * 5) {
+        const cy = wy - 15;
+        const cg = x.createLinearGradient(0, cy, 0, cy + 12); cg.addColorStop(0, '#9aa5c0'); cg.addColorStop(0.4, '#5d6782'); cg.addColorStop(1, '#262c40');
+        x.fillStyle = cg; x.fillRect(s.x - 4, cy, s.w + 8, 12);
+        x.fillStyle = withAlpha(s.tint, 0.35); x.fillRect(s.x - 4, cy, s.w + 8, 12);
+        x.fillStyle = 'rgba(255,255,255,.3)'; x.fillRect(s.x - 4, cy, s.w + 8, 1.2);
+        const sh = x.createLinearGradient(0, cy + 12, 0, cy + 30); sh.addColorStop(0, 'rgba(0,0,0,.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+        x.fillStyle = sh; x.fillRect(s.x, cy + 12, s.w, 18);
+      }
+      // escalera de emergencia en los edificios de los lados
+      if (idx) {
+        const ex = idx === 1 ? s.x + s.w - 250 : s.x + 100, ew = 150;
+        for (let k = 0, wy = s.y + 40 + 46; wy < s.y + s.h - 60; k++, wy += 92) {
+          const ly = wy + 30;
+          x.fillStyle = '#121624'; x.fillRect(ex, ly, ew, 4);
+          x.fillStyle = 'rgba(170,190,230,.28)'; x.fillRect(ex, ly, ew, 1);
+          x.strokeStyle = '#1a1f30'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(ex, ly - 16); x.lineTo(ex + ew, ly - 16);
+          for (let rx = ex; rx <= ex + ew; rx += 10) { x.moveTo(rx, ly - 16); x.lineTo(rx, ly); }
+          x.stroke();
+          // tramo de escalera al siguiente descanso
+          const up = k % 2 ? 1 : -1, x0 = up > 0 ? ex + 14 : ex + ew - 14, x1 = up > 0 ? ex + ew - 30 : ex + 30;
+          x.strokeStyle = '#151a28'; x.lineWidth = 3; x.beginPath(); x.moveTo(x0, ly + 2); x.lineTo(x1, ly + 92); x.stroke();
+          x.lineWidth = 1.2; x.beginPath(); for (let st = 0; st <= 10; st++) { const sx = lerp(x0, x1, st / 10), sy = lerp(ly + 2, ly + 92, st / 10); x.moveTo(sx - 6, sy); x.lineTo(sx + 6, sy); } x.stroke();
+        }
+        x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 2; x.beginPath(); x.moveTo(ex + 4, s.y + 60); x.lineTo(ex + 4, s.y + s.h); x.stroke();
+      }
+      // anuncio iluminado en el edificio principal
+      if (idx === 0) {
+        const bw = 360, bh = 150, bx = s.x + s.w / 2 - bw / 2, by = s.y + 74;
+        x.fillStyle = '#0d0f18'; x.fillRect(bx - 8, by - 8, bw + 16, bh + 16);
+        x.fillStyle = '#20263a'; x.fillRect(bx - 8, by + bh + 8, 8, 40); x.fillRect(bx + bw, by + bh + 8, 8, 40);
+        const bg = x.createLinearGradient(bx, by, bx + bw, by + bh); bg.addColorStop(0, '#e63946'); bg.addColorStop(0.55, '#9b1d3a'); bg.addColorStop(1, '#3a0d2a');
+        x.fillStyle = bg; x.fillRect(bx, by, bw, bh);
+        // rayos de fondo
+        x.save(); x.beginPath(); x.rect(bx, by, bw, bh); x.clip();
+        x.fillStyle = 'rgba(255,210,63,.16)'; for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; x.beginPath(); x.moveTo(bx + 90, by + bh / 2); x.lineTo(bx + 90 + Math.cos(a) * 400, by + bh / 2 + Math.sin(a) * 400); x.lineTo(bx + 90 + Math.cos(a + 0.22) * 400, by + bh / 2 + Math.sin(a + 0.22) * 400); x.closePath(); x.fill(); }
+        // máscara de luchador
+        const mx = bx + 90, my = by + bh / 2 + 4;
+        x.fillStyle = '#10131a'; x.beginPath(); x.ellipse(mx, my, 50, 60, 0, 0, TAU); x.fill();
+        x.fillStyle = '#ffd23f'; x.beginPath(); x.ellipse(mx, my, 46, 56, 0, 0, TAU); x.fill();
+        x.fillStyle = '#2a6fdb'; x.beginPath(); x.moveTo(mx, my - 56); x.quadraticCurveTo(mx + 40, my - 30, mx + 30, my + 10); x.lineTo(mx, my - 6); x.lineTo(mx - 30, my + 10); x.quadraticCurveTo(mx - 40, my - 30, mx, my - 56); x.fill();
+        x.fillStyle = '#fff'; for (const sd of [-1, 1]) { x.beginPath(); x.ellipse(mx + sd * 17, my - 8, 13, 8, sd * -0.35, 0, TAU); x.fill(); }
+        x.fillStyle = '#10131a'; for (const sd of [-1, 1]) { x.beginPath(); x.arc(mx + sd * 17, my - 8, 4, 0, TAU); x.fill(); }
+        x.fillStyle = '#e63946'; x.beginPath(); x.ellipse(mx, my + 26, 14, 8, 0, 0, TAU); x.fill();
+        x.restore();
+        x.textAlign = 'left'; x.textBaseline = 'middle';
+        x.font = `900 40px ${FONT_DISPLAY}`; x.fillStyle = '#10131a'; x.fillText('LUCHA', bx + 162, by + 44); x.fillStyle = '#fff6d8'; x.fillText('LUCHA', bx + 159, by + 41);
+        x.font = `900 40px ${FONT_DISPLAY}`; x.fillStyle = '#10131a'; x.fillText('LIBRE', bx + 162, by + 86); x.fillStyle = '#ffd23f'; x.fillText('LIBRE', bx + 159, by + 83);
+        x.font = `700 17px ${FONT_DISPLAY}`; x.fillStyle = '#fff6d8'; x.fillText('HOY · 8 PM · AZOTEA', bx + 160, by + 122);
+        x.fillStyle = 'rgba(255,255,255,.16)'; x.fillRect(bx, by, bw, 3);
+        // focos que lo alumbran
+        for (let k = 0; k < 4; k++) { const fx = bx + 40 + k * 93; x.fillStyle = '#2a3046'; x.fillRect(fx - 7, by + bh + 8, 14, 7); }
+      }
+      // aire de la noche: la fachada se hunde hacia la calle y la neblina de neón sube
+      const dg = x.createLinearGradient(0, s.y + 160, 0, s.y + s.h); dg.addColorStop(0, 'rgba(8,6,22,0)'); dg.addColorStop(0.7, 'rgba(8,6,22,.42)'); dg.addColorStop(1, 'rgba(60,20,70,.5)');
+      x.fillStyle = dg; x.fillRect(s.x - 6, s.y + 160, s.w + 12, s.h - 160);
+      // escurrimientos de lluvia en el concreto
+      { const rr = srand(700 + idx); x.fillStyle = 'rgba(190,210,255,.06)'; for (let k = 0; k < 70; k++) x.fillRect(s.x + rr() * s.w, s.y + 14 + rr() * s.h * 0.8, 1, 30 + rr() * 140); }
       // pretil con remate, equipo en la azotea
       const pg = x.createLinearGradient(0, s.y, 0, s.y + 14); pg.addColorStop(0, '#6b7690'); pg.addColorStop(1, '#2c3346');
       x.fillStyle = pg; x.fillRect(s.x - 6, s.y, s.w + 12, 14);
@@ -8521,7 +8985,29 @@ SCENERY.city = {
       c.fillStyle = 'rgba(72,202,228,.2)'; c.fillRect(-1550, 480, 3100, 160);
     }
   },
-  drawFG() {},
+  drawFG(c) {
+    const t = this.t;
+    // luz de los focos del anuncio sobre la fachada
+    const m = this.solids[0];
+    for (let k = 0; k < 4; k++) ART.drawGlow(c, m.x + m.w / 2 - 140 + k * 93, m.y + 74 + 150, 70, '#fff2c8', 0.22);
+    // lluvia cercana, delante de los peleadores
+    c.strokeStyle = 'rgba(190,210,255,.26)'; c.lineWidth = 1.4; c.beginPath();
+    for (let i = 0; i < 110; i++) { const x = -1700 + ((hash1(i, 5) * 3400 + t * 5) % 3400), y = -1250 + ((hash1(i, 6) * 1950 + t * 24) % 1950); c.moveTo(x, y); c.lineTo(x - 5, y + 28); }
+    c.stroke();
+    // salpicaduras en las azoteas
+    for (const s of this.solids.slice(0, 3)) for (let i = 0; i < 9; i++) {
+      const per = 34 + (i * 13) % 26, cyc = Math.floor((t + i * 17) / per), k = ((t + i * 17) % per) / per;
+      const sx = s.x + 20 + hash1(i * 31 + cyc, s.x | 0) * (s.w - 40);
+      c.strokeStyle = `rgba(200,220,255,${0.55 * (1 - k)})`; c.lineWidth = 1.2;
+      c.beginPath(); c.ellipse(sx, s.y - 0.5, 2 + k * 11, 0.8 + k * 2.6, 0, Math.PI, TAU); c.stroke();
+    }
+    // vapor del clima de la azotea
+    for (const s of this.solids.slice(0, 3)) for (let i = 0; i < 4; i++) {
+      const k = ((t * 0.6 + i * 40) % 160) / 160, px = s.x + 70 + Math.sin(t * 0.01 + i) * 10 + k * 30, py = s.y - 30 - k * 140;
+      c.globalAlpha = 0.35 * Math.sin(k * Math.PI); c.drawImage(ART.puff('#b8c2e0'), px - 30 - k * 30, py - 30 - k * 30, 60 + k * 60, 60 + k * 60);
+    }
+    c.globalAlpha = 1;
+  },
 };
 
 // ================================================================
@@ -8691,7 +9177,19 @@ function drawTrajinera(c, x, y, w, name, seed, opt = {}) {
     const lx = t => t === 0 ? x - 6 : x0, rx = t => t === cols.length - 1 ? x + w + 6 : x1;
     c.moveTo(lx(i), y); c.lineTo(rx(i), y); c.lineTo(i === cols.length - 1 ? x + w - 16 : x1, y + hullH); c.lineTo(i === 0 ? x + 16 : x0, y + hullH); c.closePath(); c.fill();
   }
+  // tablones del casco, curva con luz y sombra, y línea de flotación
+  c.save(); c.beginPath(); c.moveTo(x - 10, y - 2); c.lineTo(x + w + 10, y - 2); c.lineTo(x + w - 14, y + hullH + 2); c.lineTo(x + 14, y + hullH + 2); c.closePath(); c.clip();
+  c.strokeStyle = 'rgba(40,20,10,.3)'; c.lineWidth = 1; c.beginPath();
+  for (let py = y + 8; py < y + hullH; py += 8) { const ins = (py - y) * 0.63; c.moveTo(x - 8 + ins, py); c.lineTo(x + w + 8 - ins, py); }
+  for (let px = x + 24; px < x + w - 10; px += 46) { const py = y + 8 + ((px / 46 | 0) % 4) * 8; c.moveTo(px, py - 8); c.lineTo(px, py); }
+  c.stroke();
+  const hs = c.createLinearGradient(x, 0, x + w, 0); hs.addColorStop(0, 'rgba(0,0,0,.26)'); hs.addColorStop(0.18, 'rgba(255,240,210,.08)'); hs.addColorStop(0.7, 'rgba(0,0,0,0)'); hs.addColorStop(1, 'rgba(0,0,0,.32)');
+  c.fillStyle = hs; c.fillRect(x - 10, y - 2, w + 20, hullH + 4);
+  c.fillStyle = 'rgba(14,34,44,.5)'; c.fillRect(x - 10, y + hullH - 3, w + 20, 6);
+  c.restore();
   c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(x - 6, y + 2, w + 12, 3);
+  // cenefa de puntitos blancos pintada bajo la borda
+  c.fillStyle = 'rgba(255,248,230,.75)'; for (let px = x; px < x + w; px += 9) c.fillRect(px, y + 7, 2.4, 2.4);
   c.fillStyle = '#f4efe8'; c.fillRect(x - 8, y - 4, w + 16, 5);
   // flores pintadas en el casco
   for (let i = 0; i < Math.floor(w / 60); i++) { const fx = x + 30 + i * 60 + r() * 10, fy = y + hullH * 0.55; for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; c.fillStyle = '#fff3c4'; c.beginPath(); c.arc(fx + Math.cos(a) * 4, fy + Math.sin(a) * 4, 3, 0, TAU); c.fill(); } c.fillStyle = '#e63946'; c.beginPath(); c.arc(fx, fy, 2.5, 0, TAU); c.fill(); }
@@ -8703,6 +9201,21 @@ function drawTrajinera(c, x, y, w, name, seed, opt = {}) {
   const rg = c.createLinearGradient(0, roofY, 0, roofY + 14); rg.addColorStop(0, '#f6d365'); rg.addColorStop(1, '#c9851c');
   c.fillStyle = rg; roundRect(c, x + 8, roofY, w - 16, 14, 3); c.fill();
   for (let i = 0; i < (w - 16) / 22; i++) { c.fillStyle = cols[i % cols.length]; c.beginPath(); c.moveTo(x + 8 + i * 22, roofY + 14); c.lineTo(x + 19 + i * 22, roofY + 26); c.lineTo(x + 30 + i * 22, roofY + 14); c.closePath(); c.fill(); }
+  // papel picado colgado entre los postes
+  if (name && !opt.noPicado) {
+    for (let row = 0; row < 2; row++) {
+      const ry = roofY + 30 + row * 30, sag = 9 + row * 3, x0 = x + 34, span = w - 72, n = Math.max(3, Math.floor(span / 21));
+      c.strokeStyle = 'rgba(30,20,10,.55)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x0, ry); c.quadraticCurveTo(x0 + span / 2, ry + sag * 2, x0 + span, ry); c.stroke();
+      for (let i = 0; i <= n; i++) {
+        const tt = i / n, fx = x0 + span * tt, fy = ry + 4 * sag * tt * (1 - tt), sway = Math.sin(i * 1.7 + row) * 1.5;
+        c.fillStyle = withAlpha(cols[(i + row * 2) % cols.length], 0.92);
+        c.beginPath(); c.moveTo(fx - 7, fy); c.lineTo(fx + 7, fy); c.lineTo(fx + 7 + sway, fy + 13);
+        for (let z = 0; z < 4; z++) c.lineTo(fx + 7 + sway - (z + 0.5) * 3.5, fy + (z % 2 ? 13 : 16));
+        c.lineTo(fx - 7 + sway, fy + 13); c.closePath(); c.fill();
+        c.fillStyle = 'rgba(255,255,255,.45)'; c.fillRect(fx - 3 + sway * 0.5, fy + 4, 2, 2); c.fillRect(fx + 1 + sway * 0.5, fy + 7, 2, 2);
+      }
+    }
+  }
   // arco de flores con el nombre
   if (name) {
     const ax = x + w / 2, ay = roofY - 20;
@@ -8726,7 +9239,7 @@ STAGE_DEFS.xochi = () => {
       surf(690, 12, 250, 14, { plat: 1, side: 2, move: (t, s) => [s.bx - Math.sin(t * 0.0045) * 170, s.by + Math.sin(t * 0.03 + 2) * 4] }),
     ],
     light: { dir: [0.8, -0.6], rim: '#ffcf9a', rimA: 0.6, shade: 'rgba(40,30,70,.32)', amb: 'rgba(255,170,120,.05)' },
-    grade: { bloom: 0.2, bloomPow: 3, top: 'rgba(40,80,150,.25)', bottom: 'rgba(120,70,60,.2)', vig: 0.55 },
+    grade: { bloom: 0.12, bloomPow: 4, top: 'rgba(40,80,190,.34)', bottom: 'rgba(255,130,60,.22)', vig: 0.52 },
     nextSplash: 780, axo: null,
     update() {
       // el ajolote gigante sale del agua y avienta una ola por la cubierta
@@ -8761,7 +9274,7 @@ STAGE_DEFS.xochi = () => {
         x.beginPath(); x.moveTo(705, 283); x.lineTo(760, 250); x.quadraticCurveTo(800, 232, 840, 250); x.lineTo(895, 285); x.lineTo(850, 300); x.lineTo(820, 280); x.lineTo(790, 305); x.lineTo(760, 285); x.lineTo(730, 300); x.closePath(); x.fill();
         x.beginPath(); x.moveTo(1250, 340); x.quadraticCurveTo(1360, 312, 1450, 312); x.quadraticCurveTo(1560, 305, 1680, 338); x.lineTo(1600, 350); x.lineTo(1520, 336); x.lineTo(1440, 352); x.lineTo(1360, 338); x.closePath(); x.fill();
         x.fillStyle = 'rgba(230,230,240,.5)'; x.beginPath(); x.ellipse(800, 220, 40, 14, -0.2, 0, TAU); x.fill();
-        const hz2 = x.createLinearGradient(0, 380, 0, 560); hz2.addColorStop(0, 'rgba(250,215,180,0)'); hz2.addColorStop(1, 'rgba(250,215,180,.85)');
+        const hz2 = x.createLinearGradient(0, 380, 0, 560); hz2.addColorStop(0, 'rgba(250,215,180,0)'); hz2.addColorStop(1, 'rgba(250,210,175,.62)');
         x.fillStyle = hz2; x.fillRect(0, 380, w, 340);
       });
       ART.drawLayer(c, volc, cam, 0.03, 0);
@@ -8787,6 +9300,18 @@ STAGE_DEFS.xochi = () => {
         for (let i = 0; i < 6; i++) { x.save(); x.translate(80 + i * 430, 520); x.scale(0.5, 0.5); drawTrajinera(x, 0, 0, 520, names[i], 60 + i, { roofH: 150 }); x.restore(); }
       });
       ART.drawLayer(c, moored, cam, 0.12, 10);
+      // una trajinera con músicos cruza el canal a lo lejos
+      { const per = 5200, k = (t % per) / per, dir = Math.floor(t / per) % 2 ? -1 : 1, bx = dir > 0 ? lerp(-500, W + 300, k) : lerp(W + 300, -500, k), by = H * 0.79 - cam.y * 0.08 + Math.sin(t * 0.03) * 1.5;
+        c.save(); c.translate(bx - cam.x * 0.14, by); c.scale(0.34, 0.34); drawTrajinera(c, 0, 0, 520, 'MARIACHI', 77, { roofH: 150, noPicado: true });
+        c.fillStyle = '#10131a'; for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(90 + i * 100, -40, 12, 0, TAU); c.fill(); c.fillRect(80 + i * 100, -30, 20, 30); c.beginPath(); c.ellipse(90 + i * 100, -50, 26, 6, 0, 0, TAU); c.fill(); }
+        c.restore(); }
+      // garzas blancas que cruzan el cielo
+      for (let i = 0; i < 3; i++) {
+        const per = 2400 + i * 700, k = ((t + i * 900) % per) / per, gx = lerp(-80, W + 80, k), gy = H * (0.2 + i * 0.07) + Math.sin(k * 9 + i) * 12, fl = Math.sin(t * 0.18 + i * 2);
+        c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 2.2; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(gx - 12, gy - fl * 7); c.quadraticCurveTo(gx - 5, gy - 3 - fl * 3, gx, gy); c.quadraticCurveTo(gx + 5, gy - 3 - fl * 3, gx + 12, gy - fl * 7); c.stroke();
+        c.beginPath(); c.moveTo(gx, gy); c.lineTo(gx + 9, gy + 1); c.stroke();
+      }
       // brillos del sol en el agua
       c.save(); c.globalCompositeOperation = 'lighter';
       for (let i = 0; i < 24; i++) { const x = (i * 97 + t * 0.6) % W, y = H * 0.78 + (i % 6) * 14 - cam.y * 0.05; c.fillStyle = `rgba(255,230,180,${0.12 + 0.1 * Math.sin(t * 0.08 + i)})`; c.fillRect(x, y, 22 + (i % 3) * 8, 2); }
@@ -8796,12 +9321,18 @@ STAGE_DEFS.xochi = () => {
       const t = this.t, s = this.solids[0], dy = s.y - s.by;
       // agua del canal (debajo de todo)
       const wy = 46;
-      const wg = c.createLinearGradient(0, wy, 0, 900); wg.addColorStop(0, '#5f94ad'); wg.addColorStop(0.4, '#3e6f82'); wg.addColorStop(1, '#1d3b47');
+      const wg = c.createLinearGradient(0, wy, 0, 700); wg.addColorStop(0, '#5a9a98'); wg.addColorStop(0.25, '#3a7472'); wg.addColorStop(0.6, '#1f4a4c'); wg.addColorStop(1, '#0f2a2e');
       c.fillStyle = wg; c.fillRect(-2600, wy, 5200, 1000);
       // reflejo de la trajinera
       c.save(); c.globalAlpha = 0.22; c.translate(0, wy * 2 + 40); c.scale(1, -0.55); drawTrajinera(c, s.x, 20, s.w, null, 5); c.restore();
+      { const fg = c.createLinearGradient(0, wy, 0, wy + 150); fg.addColorStop(0, 'rgba(58,116,114,.12)'); fg.addColorStop(0.45, 'rgba(45,98,98,.6)'); fg.addColorStop(1, 'rgba(31,74,76,.92)'); c.fillStyle = fg; c.fillRect(-2600, wy + 4, 5200, 150); }
       c.strokeStyle = 'rgba(230,248,255,.35)'; c.lineWidth = 2;
       for (let i = 0; i < 26; i++) { const x = -2400 + ((i * 197 + t * 0.8) % 4800), y = wy + 10 + (i % 7) * 18; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 20, y - 3, x + 40, y); c.stroke(); }
+      // reflejo del cielo cálido en la superficie y destellos del sol
+      { const rg = c.createLinearGradient(0, wy, 0, wy + 90); rg.addColorStop(0, 'rgba(255,214,170,.28)'); rg.addColorStop(1, 'rgba(255,214,170,0)'); c.fillStyle = rg; c.fillRect(-2600, wy, 5200, 90);
+        c.save(); c.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 40; i++) { const gx = -2000 + hash1(i, 11) * 4000 + Math.sin(t * 0.02 + i) * 14, gy = wy + 6 + hash1(i, 12) * 120, a = 0.25 + 0.25 * Math.sin(t * 0.09 + i * 2.3); if (a > 0.2) { c.fillStyle = `rgba(255,236,200,${a})`; c.fillRect(gx, gy, 18 + (i % 4) * 10, 1.6); } }
+        c.restore(); }
       // lirios y flores de cempasúchil flotando
       for (let i = 0; i < 16; i++) { const x = -1800 + ((i * 263 + t * 0.35) % 3600), y = wy + 16 + (i % 5) * 26; c.fillStyle = '#2d6a4f'; c.beginPath(); c.ellipse(x, y, 16, 5, 0, 0.3, TAU); c.fill(); if (i % 3 === 0) { c.fillStyle = '#ff9f1c'; c.beginPath(); c.arc(x + 4, y - 3, 4, 0, TAU); c.fill(); } }
       // ajolote gigante
@@ -8829,6 +9360,12 @@ STAGE_DEFS.xochi = () => {
       c.fillStyle = '#f4efe8'; c.fillRect(-118, deckY - 42, 236, 4);
       for (const [fx, col] of [[-70, '#e63946'], [-20, '#f4a300'], [40, '#2dc653'], [80, '#8a5a36']]) { c.fillStyle = col; c.beginPath(); c.ellipse(fx, deckY - 46, 12, 5, 0, 0, TAU); c.fill(); }
       c.restore();
+      // sombra del techo sobre la cubierta y espuma donde el casco toca el agua
+      { const sg = c.createLinearGradient(0, s.y - 60, 0, s.y); sg.addColorStop(0, 'rgba(30,20,40,0)'); sg.addColorStop(1, 'rgba(30,20,40,.18)'); c.fillStyle = sg; c.fillRect(s.x + 20, s.y - 60, s.w - 40, 60); }
+      c.strokeStyle = 'rgba(240,252,255,.7)'; c.lineWidth = 2;
+      for (const hb of [{ x0: s.x + 10, x1: s.x + s.w - 10 }, ...this.plats.filter(p => p.side).map(p => ({ x0: p.x + 8, x1: p.x + p.w - 8 }))]) {
+        c.beginPath(); for (let xx = hb.x0; xx <= hb.x1; xx += 10) { const yy = wy + 1 + Math.sin(xx * 0.08 + t * 0.12) * 1.5; xx === hb.x0 ? c.moveTo(xx, yy) : c.lineTo(xx, yy); } c.stroke();
+      }
     },
     drawFG(c) {
       // tules en la orilla de enfrente
@@ -8838,6 +9375,13 @@ STAGE_DEFS.xochi = () => {
         c.strokeStyle = i % 2 ? '#3f6b3a' : '#5d8a44'; c.lineWidth = 4; c.lineCap = 'round';
         c.beginPath(); c.moveTo(x, 120); c.quadraticCurveTo(x + sway * 0.5, 120 - h * 0.6, x + sway, 120 - h); c.stroke();
         if (i % 4 === 0) { c.fillStyle = '#6b4226'; c.beginPath(); c.ellipse(x + sway, 120 - h - 10, 4, 12, 0, 0, TAU); c.fill(); }
+      }
+      // lirios y flores flotando muy cerca, en el agua de enfrente
+      for (let i = 0; i < 12; i++) {
+        const x = -1500 + ((i * 271 + t * 0.25) % 3000), y = 150 + (i % 4) * 34 + Math.sin(t * 0.03 + i) * 2;
+        c.fillStyle = 'rgba(10,30,30,.25)'; c.beginPath(); c.ellipse(x + 3, y + 4, 26, 7, 0, 0, TAU); c.fill();
+        c.fillStyle = i % 2 ? '#2d6a4f' : '#40916c'; c.beginPath(); c.ellipse(x, y, 26, 8, 0, 0.35, TAU); c.lineTo(x, y); c.fill();
+        if (i % 3 !== 1) { const fc = i % 3 ? '#ff9f1c' : '#ff70a6'; c.fillStyle = fc; c.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, px = x + 6 + Math.cos(a) * 5, py = y - 4 + Math.sin(a) * 2.5; c.moveTo(px + 4.5, py); c.ellipse(px, py, 4.5, 3, 0, 0, TAU); } c.fill(); c.fillStyle = '#ffe066'; c.beginPath(); c.arc(x + 6, y - 4, 2.6, 0, TAU); c.fill(); }
       }
     },
   };
@@ -8860,7 +9404,7 @@ STAGE_DEFS.pyramid = () => {
     solids: tiers,
     plats: [surf(-165, -385, 330, 14, { plat: 1, roof: 1 }), slab(-1330, 40, 0), slab(1140, 40, 2), slab(-860, -170, 1), slab(670, -170, 3)],
     light: { dir: [-0.75, -0.66], rim: '#fff1c8', rimA: 0.7, shade: 'rgba(60,40,30,.34)', amb: 'rgba(255,200,140,.05)' },
-    grade: { bloom: 0.22, bloomPow: 3, top: 'rgba(40,90,170,.2)', bottom: 'rgba(160,90,40,.22)', vig: 0.5 },
+    grade: { bloom: 0.13, bloomPow: 4, top: 'rgba(20,60,170,.32)', bottom: 'rgba(190,90,30,.28)', vig: 0.56 },
     nextSerp: 900, serp: null,
     update() {
       // Quetzalcóatl cruza a la altura de una terraza
@@ -8887,12 +9431,18 @@ STAGE_DEFS.pyramid = () => {
     drawBG(c, cam) {
       const t = this.t;
       const g = c.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#2f6fb3'); g.addColorStop(0.45, '#7fb2dc'); g.addColorStop(0.75, '#f0d7a6'); g.addColorStop(1, '#f7e3bb');
+      g.addColorStop(0, '#174f99'); g.addColorStop(0.42, '#5f9fd6'); g.addColorStop(0.74, '#e9c890'); g.addColorStop(1, '#f2d9a8');
       c.fillStyle = g; c.fillRect(0, 0, W, H);
       if (this.serp) { c.fillStyle = 'rgba(20,40,60,.12)'; c.fillRect(0, 0, W, H); }
       ART.drawGlow(c, W * 0.18, H * 0.16, 460, '#ffe0a0', 0.5); ART.drawGlow(c, W * 0.18, H * 0.16, 130, '#fffbe8', 0.95);
       c.fillStyle = '#fffdf4'; c.beginPath(); c.arc(W * 0.18, H * 0.16, 30, 0, TAU); c.fill();
       SC.rays(c, W * 0.18, H * 0.16, 8, 900, '#fff0c0', t, 0.05, 0.12);
+      // zopilotes que planean en círculos
+      for (let i = 0; i < 4; i++) {
+        const a = t * (0.006 + i * 0.0013) + i * 1.6, bx = W * (0.55 + 0.12 * i) + Math.cos(a) * (60 + i * 20) - cam.x * 0.02, by = H * (0.16 + 0.05 * (i % 2)) + Math.sin(a) * 22 - cam.y * 0.02, fl = Math.sin(t * 0.06 + i) * 0.25;
+        c.strokeStyle = 'rgba(30,24,30,.7)'; c.lineWidth = 2.4; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(bx - 14, by - 2 - fl * 6); c.quadraticCurveTo(bx - 6, by - 6, bx, by); c.quadraticCurveTo(bx + 6, by - 6, bx + 14, by - 2 - fl * 6); c.stroke();
+      }
       // sierra lejana
       const far = ART.layer('pyr-far', 2200, 720, (x, w) => {
         x.fillStyle = '#9fb3c8'; ART.ridge(x, w, 470, 150, 13, 380, 6, true); x.fill();
@@ -8946,7 +9496,7 @@ STAGE_DEFS.pyramid = () => {
           // tablero con marco (franja roja de pintura antigua)
           x.fillStyle = '#5a3f28'; x.fillRect(s.x - 4, top + 8, s.w + 8, 62);
           x.fillStyle = stoneTex; x.fillRect(s.x, top + 12, s.w, 54);
-          x.fillStyle = 'rgba(150,40,30,.55)'; x.fillRect(s.x + 10, top + 24, s.w - 20, 30);
+          x.fillStyle = 'rgba(168,36,26,.72)'; x.fillRect(s.x + 10, top + 24, s.w - 20, 30);
           x.fillStyle = '#6e5236'; x.fillRect(s.x + 10, top + 24, s.w - 20, 3); x.fillRect(s.x + 10, top + 51, s.w - 20, 3);
           // grecas en el tablero
           x.strokeStyle = 'rgba(240,210,160,.45)'; x.lineWidth = 3;
@@ -8956,6 +9506,23 @@ STAGE_DEFS.pyramid = () => {
           x.fillStyle = 'rgba(255,240,210,.5)'; x.fillRect(s.x, top, s.w, 2);
           SC.grass(x, s.x + 4, s.x + s.w - 4, top, 60 + i, ['#9c8a4a', '#b5a05a', '#7f7440'], 7, 0.35);
           SC.aoLine(x, s.x, top + 70, s.w, 14, 0.35);
+          // luz del sol desde la izquierda: la cara derecha queda en sombra y la base del talud se oscurece
+          const sh = x.createLinearGradient(s.x - 26, 0, s.x + s.w + 26, 0);
+          sh.addColorStop(0, 'rgba(255,230,180,.14)'); sh.addColorStop(0.42, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(80,36,18,.34)');
+          x.fillStyle = sh; x.beginPath(); x.moveTo(s.x - 26, bot); x.lineTo(s.x - 4, top + 8); x.lineTo(s.x + s.w + 4, top + 8); x.lineTo(s.x + s.w + 26, bot); x.closePath(); x.fill();
+          const vb = x.createLinearGradient(0, top + 72, 0, bot); vb.addColorStop(0, 'rgba(255,235,190,.1)'); vb.addColorStop(1, 'rgba(70,35,18,.3)');
+          x.fillStyle = vb; x.beginPath(); x.moveTo(s.x - 26, bot); x.lineTo(s.x, top + 72); x.lineTo(s.x + s.w, top + 72); x.lineTo(s.x + s.w + 26, bot); x.closePath(); x.fill();
+          // escurrimientos de siglos de lluvia bajo el tablero
+          for (let k = 0; k < s.w / 38; k++) { const sx = s.x + 10 + r() * (s.w - 20), sl = 20 + r() * (bot - top - 90); x.fillStyle = `rgba(60,38,22,${0.07 + r() * 0.1})`; x.fillRect(sx, top + 70, 3 + r() * 5, sl); }
+          // sombra que esta terraza proyecta sobre el piso de la de abajo (el sol viene de la izquierda)
+          if (i < 3) { const fx = s.x + s.w + 26, sg = x.createLinearGradient(fx, 0, fx + 120, 0); sg.addColorStop(0, 'rgba(60,30,15,.38)'); sg.addColorStop(1, 'rgba(60,30,15,0)'); x.fillStyle = sg; x.fillRect(fx - 26, bot, 146, 10); }
+          // magueyes y nopales al fondo de cada terraza (lejos de la escalera y de los braseros)
+          for (let k = 0; k < Math.floor(s.w / 170); k++) {
+            const px = s.x + 70 + r() * (s.w - 140); if (Math.abs(px) < 130) continue;
+            const kind = r() > 0.45, sz = 0.7 + r() * 0.5;
+            if (kind) { for (let l = 0; l < 7; l++) { const a = -Math.PI / 2 + (l - 3) * 0.32, len = (22 + (3 - Math.abs(l - 3)) * 5) * sz; x.fillStyle = l % 2 ? '#5f8a6a' : '#7aa383'; x.beginPath(); x.moveTo(px - 3, top + 1); x.lineTo(px + Math.cos(a) * len, top + 1 + Math.sin(a) * len); x.lineTo(px + 3, top + 1); x.closePath(); x.fill(); } }
+            else { for (const [ox, oy, rx, ry] of [[0, -11, 7, 10], [-8, -24, 6, 8], [7, -26, 6, 9]]) { x.fillStyle = '#5d8f44'; x.beginPath(); x.ellipse(px + ox * sz, top + oy * sz, rx * sz, ry * sz, ox * 0.04, 0, TAU); x.fill(); x.fillStyle = 'rgba(255,250,200,.5)'; x.fillRect(px + ox * sz - 2, top + oy * sz - 2, 1.5, 1.5); x.fillRect(px + ox * sz + 2, top + oy * sz + 3, 1.5, 1.5); } x.fillStyle = '#e63946'; x.beginPath(); x.arc(px + 7 * sz, top - 35 * sz, 2.4, 0, TAU); x.fill(); }
+          }
         }
         // escalinata central con alfardas y cabezas de serpiente emplumada al pie
         const sw = 180;
@@ -9406,6 +9973,112 @@ function swimPose(t) {
   };
   for (const s of STAGE_INFO) if (D[s.id]) s.desc = D[s.id];
 }
+
+// ---- js/stage-polish.js ----
+// ============================================================
+//  VIDA EN LOS MUNDOS QUE YA SE VEÍAN BIEN: templo, barco,
+//  estación y estadio. Solo dibujo (con el reloj del escenario y
+//  ruido fijo, nunca el azar de la simulación); la geometría,
+//  los eventos y la red no se tocan.
+// ============================================================
+const STAGE_POLISH = {
+  temple: {
+    // golondrinas en parvada que cruzan entre las nubes
+    bg(c, cam) {
+      const t = this.t, per = 2200, k = (t % per) / per, lap = Math.floor(t / per);
+      const dir = lap % 2 ? -1 : 1, x0 = dir > 0 ? lerp(-260, W + 260, k) : lerp(W + 260, -260, k), y0 = H * (0.2 + 0.1 * hash1(lap, 3)) - cam.y * 0.03;
+      c.strokeStyle = 'rgba(40,40,70,.55)'; c.lineCap = 'round';
+      for (let i = 0; i < 9; i++) {
+        const row = Math.floor((i + 1) / 2), side = i % 2 ? 1 : -1, bx = x0 - dir * row * 22 + Math.sin(t * 0.02 + i) * 4, by = y0 + side * row * 10 + Math.sin(t * 0.05 + i * 1.3) * 3;
+        const fl = Math.sin(t * 0.22 + i * 0.9), s = 1 - row * 0.06;
+        c.lineWidth = 1.8 * s; c.beginPath(); c.moveTo(bx - 8 * s, by - fl * 5 * s); c.quadraticCurveTo(bx - 3 * s, by - 2, bx, by); c.quadraticCurveTo(bx + 3 * s, by - 2, bx + 8 * s, by - fl * 5 * s); c.stroke();
+      }
+    },
+  },
+  ship: {
+    // gaviotas que planean contra el atardecer
+    bg(c, cam) {
+      const t = this.t;
+      for (let i = 0; i < 4; i++) {
+        const a = t * (0.004 + i * 0.001) + i * 1.9, gx = W * (0.25 + 0.17 * i) + Math.cos(a) * (90 + i * 25) - cam.x * 0.03, gy = H * (0.18 + 0.05 * (i % 3)) + Math.sin(a * 1.3) * 26 - cam.y * 0.03;
+        const fl = Math.sin(t * 0.09 + i * 2) * 0.6;
+        c.strokeStyle = 'rgba(250,245,240,.9)'; c.lineWidth = 2.2; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(gx - 13, gy - 3 - fl * 6); c.quadraticCurveTo(gx - 6, gy - 7, gx, gy); c.quadraticCurveTo(gx + 6, gy - 7, gx + 13, gy - 3 - fl * 6); c.stroke();
+        c.strokeStyle = 'rgba(40,30,50,.5)'; c.lineWidth = 1; c.beginPath(); c.moveTo(gx - 13, gy - 3 - fl * 6); c.lineTo(gx - 9, gy - 4 - fl * 4); c.moveTo(gx + 13, gy - 3 - fl * 6); c.lineTo(gx + 9, gy - 4 - fl * 4); c.stroke();
+      }
+    },
+    // rocío donde la ola revienta contra el casco
+    fg(c) {
+      const t = this.t, s = this.solids[0];
+      for (const sd of [-1, 1]) {
+        const hx = sd > 0 ? s.x + s.w + 10 : s.x - 10;
+        for (let i = 0; i < 10; i++) {
+          const per = 70 + (i * 11) % 30, k = ((t + i * 23 + (sd > 0 ? 35 : 0)) % per) / per;
+          const px = hx + sd * (k * (30 + (i % 4) * 14)), py = 168 - Math.sin(k * Math.PI) * (40 + (i % 5) * 12);
+          c.fillStyle = `rgba(235,250,255,${0.7 * (1 - k)})`; c.beginPath(); c.arc(px, py, 2 + (i % 3), 0, TAU); c.fill();
+        }
+        c.globalAlpha = 0.35; c.drawImage(ART.puff('#e8f6ff'), hx - 50 + sd * 10, 120 + Math.sin(t * 0.05 + sd) * 6, 100, 70); c.globalAlpha = 1;
+      }
+    },
+  },
+  space: {
+    // estrellas fugaces y un cometa lento
+    bg(c, cam) {
+      const t = this.t;
+      for (let i = 0; i < 3; i++) {
+        const per = 240 + i * 130, cyc = Math.floor((t + i * 70) / per), k = ((t + i * 70) % per) / per;
+        if (k > 0.22) continue;
+        const sx = hash1(cyc, 7 + i) * W, sy = hash1(cyc, 9 + i) * H * 0.5, len = 140, q = k / 0.22, a = Math.sin(q * Math.PI);
+        const ex = sx + q * 260, ey = sy + q * 110;
+        const g = c.createLinearGradient(ex - len, ey - len * 0.42, ex, ey); g.addColorStop(0, 'rgba(180,220,255,0)'); g.addColorStop(1, `rgba(230,245,255,${0.9 * a})`);
+        c.strokeStyle = g; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(ex - len, ey - len * 0.42); c.lineTo(ex, ey); c.stroke();
+        ART.drawGlow(c, ex, ey, 10, '#cfe8ff', a);
+      }
+      const ck = (t % 9000) / 9000, cx = lerp(W * 1.1, -W * 0.1, ck) - cam.x * 0.01, cy = H * 0.12 + ck * 60;
+      const cg = c.createLinearGradient(cx, cy, cx + 220, cy - 40); cg.addColorStop(0, 'rgba(160,230,255,.45)'); cg.addColorStop(1, 'rgba(160,230,255,0)');
+      c.fillStyle = cg; c.beginPath(); c.moveTo(cx, cy - 3); c.lineTo(cx + 220, cy - 52); c.lineTo(cx + 220, cy - 28); c.lineTo(cx, cy + 3); c.closePath(); c.fill();
+      ART.drawGlow(c, cx, cy, 16, '#bfefff', 0.8);
+    },
+    // luces de navegación que parpadean en la orilla de la estación
+    fg(c) {
+      const t = this.t, s = this.solids[0];
+      for (const [x, col, ph] of [[s.x + 6, '#ff3b4f', 0], [s.x + s.w - 6, '#3bff8a', 30]]) {
+        const on = (t + ph) % 60 < 8;
+        ART.drawGlow(c, x, s.y + 6, on ? 36 : 12, col, on ? 0.95 : 0.35);
+      }
+    },
+  },
+  stadium: {
+    // papelitos que vuelan desde la tribuna y banderas que ondean
+    fg(c) {
+      const t = this.t, cols = ['#ffd23f', '#ff4f6d', '#39e0ff', '#ffffff', '#2dc653'];
+      for (let i = 0; i < 46; i++) {
+        const per = 900 + (i * 53) % 500, k = ((t + i * 97) % per) / per;
+        const x = -1400 + hash1(i, 13) * 2800 + Math.sin(t * 0.02 + i) * 40, y = -1050 + k * 1000;
+        const sp = t * 0.12 + i, w = 6 * Math.abs(Math.cos(sp));
+        c.fillStyle = cols[i % cols.length]; c.globalAlpha = Math.min(1, (1 - k) * 3) * 0.85;
+        c.fillRect(x - w / 2, y, Math.max(1, w), 4);
+      }
+      c.globalAlpha = 1;
+    },
+  },
+};
+
+(function installStagePolish() {
+  for (const id of Object.keys(STAGE_POLISH)) {
+    const base = STAGE_DEFS[id];
+    if (!base || base._polish) continue;
+    const P = STAGE_POLISH[id];
+    const wrapped = opts => {
+      const st = base(opts);
+      if (P.bg) { const d = st.drawBG; st.drawBG = function (c, cam) { if (d) d.call(this, c, cam); P.bg.call(this, c, cam); }; }
+      if (P.fg) { const d = st.drawFG; st.drawFG = function (c) { if (d) d.call(this, c); P.fg.call(this, c); }; }
+      return st;
+    };
+    wrapped._polish = true; wrapped._mech = base._mech; wrapped._art = base._art;
+    STAGE_DEFS[id] = wrapped;
+  }
+})();
 
 // ---- js/combat.js ----
 // ============================================================
@@ -10825,7 +11498,7 @@ class Fighter {
           // la dirección que sigue apretada después de un golpe o de aterrizar sigue corriendo
           // (con teclado siempre: no hay "medio stick" para caminar)
           if (Math.abs(c.x) > 0.5 && (c.digital || (this.resumeRun && Math.abs(c.x) > 0.8) || (c.fullX || 0) >= 8)) {
-            this.resumeRun = false; this.face = sign(c.x); this.setState('run'); this.vx = approach(this.vx, this.face * ch.run * 0.75, 4); return;
+            this.resumeRun = false; this.face = sign(c.x); this.setState('run'); this.vx = approach(this.vx, this.face * ch.run * 0.75, 2.4); return;
           }
           if (this.state !== 'walk') this.setState('walk');
           this.face = sign(c.x);
@@ -10919,7 +11592,7 @@ class Fighter {
         break;
       case 'dodge': {
         const d = this.dodge;
-        this.vx = d.dir ? d.dir * (this.sf >= 3 && this.sf <= 18 ? 7 : 1) : 0;
+        this.vx = d.dir ? d.dir * rollSpeed(this.sf, d.dur) : 0; // arranca y frena suave
         if (this.sf === d.dur) { if (d.dir && d.dir === this.face) this.face = -this.face; this.setState('idle'); }
         break;
       }
@@ -11237,7 +11910,7 @@ class Fighter {
       if (m.f > d._lastHit + 3) {
         // combos: pasado el golpe, el siguiente ataque, salto, escudo o carrera salen de inmediato
         if (!d.jab || !c.buffered('attack')) { const prevMove = this.move; if (this.groundActions()) { if (this.move !== prevMove) return; return; } }
-        if (Math.abs(c.x) > 0.5 && m.f > d._lastHit + 5) { this.move = null; this.face = sign(c.x); this.setState('run'); this.vx = approach(this.vx, this.face * this.ch.run * 0.75, 4); return; }
+        if (Math.abs(c.x) > 0.5 && m.f > d._lastHit + 5) { this.move = null; this.face = sign(c.x); this.setState('run'); this.vx = approach(this.vx, this.face * this.ch.run * 0.75, 2.4); return; }
       }
     }
     if (!this.grounded && d.air && d.hits && m.f > d._lastHit + 5 && !m.v.cancelled) {
@@ -11479,7 +12152,7 @@ class Fighter {
     }
     if (this.grounded) {
       if (['idle', 'crouch', 'land', 'shield', 'dizzy', 'down', 'holding'].includes(this.state)) this.vx = approach(this.vx, 0, this.tr());
-      else if (this.state === 'attack') this.vx = approach(this.vx, 0, this.tr() * (this.move && this.move.def.dashAtk ? 0.3 : 0.8));
+      else if (this.state === 'attack') this.vx = approach(this.vx, 0, this.tr() * attackGrip(this)); // entra deslizando y se planta al pegar
       if (this.state === 'hitstun') this.vx = approach(this.vx, 0, 0.5);
     }
     let nx = this.x + this.vx + this.lx, ny = this.y + this.vy + this.ly;
@@ -11542,7 +12215,7 @@ class Fighter {
     this.grounded = true; this.surface = so; this.vy = 0; this.fastFall = false;
     this.jumps = this.ch.jumps - 1; this.airUsed = {};
     if (this.state === 'hitstun') {
-      if (this.tumble && this.ly > 5) { this.ly = -this.ly * 0.55; this.grounded = false; this.surface = null; spawnFx('boom', this.x, this.y, { r: 50 }); return; }
+      if (this.tumble && this.ly > 5) { this.ly = -this.ly * bodyOf(this).bounce; this.grounded = false; this.surface = null; spawnFx('boom', this.x, this.y, { r: 50 }); return; }
       if (this.tumble) {
         const auto = abil(this).autoTech;
         if (this.ctrl.buffered('shield', 10) || auto) {
@@ -11633,7 +12306,7 @@ class Fighter {
         if (this.stretch > 0) sq = -0.08 * this.stretch;
         k = this.flipT > 0 ? 0.5 : 0.3; break;
       case 'helpless': tgt = mkPose(Object.assign({}, POSES.fall, { face: 'sad' })); break;
-      case 'hitstun': tgt = mkPose(Object.assign({}, POSES[this.hurtPose] || POSES.hurt, { rot: this.tumble ? (this.pose.rot || 0) + 0.35 * -this.face * sign(this.lx || 1) : 0 })); k = 0.6; break;
+      case 'hitstun': tgt = mkPose(Object.assign({}, POSES[this.hurtPose] || POSES.hurt, { rot: this.tumble ? (this.pose.rot || 0) + 0.35 * bodyOf(this).spin * clamp(Math.hypot(this.lx, this.ly) / 16, 0.55, 1.5) * -this.face * sign(this.lx || 1) : 0 })); k = 0.6; break;
       case 'down': tgt = mkPose({ rot: -Math.PI / 2, pivot: -14, face: 'ko', grounded: false, legF: [0.1, 0], legB: [-0.1, 0], armF: [2.9, 0.2], armB: [2.6, 0.2] }); break;
       case 'shield': tgt = POSES.shield; sq = 0.04; break;
       case 'dizzy': tgt = mkPose(Object.assign({}, POSES.dizzy, { rot: Math.sin(t * 6) * 0.15 })); break;
@@ -11650,16 +12323,17 @@ class Fighter {
     }
     // con un arma en la mano se carga al hombro al moverse
     if (this.item && ITEM_DEFS[this.item.type].kind === 'weapon' && ['walk', 'run', 'dash', 'brake', 'turn', 'air', 'crouch'].includes(this.state)) tgt = Object.assign({}, tgt, { armF: [2.35, 1.3] });
-    const rot = tgt.rot;
-    this.pose = blendPose(this.pose, tgt, k);
+    const rot = tgt.rot, prevRot = this.pose.rot || 0;
+    this.pose = PoseMotion.step(this, tgt, k); // resortes: sin saltos entre estados (fight-motion.js)
+    this.pose.rot = prevRot;
     if (this.state === 'air' && this.flipT > 0) this.pose.rot = (1 - this.flipT / FLIP_T) * TAU; // voltereta hacia delante
     else this.pose.rot = (this.state === 'hitstun' && this.tumble) || this.state === 'down' || this.state === 'dodge' || this.state === 'airdodge' || (this.state === 'attack' && rot) ? rot : lerp(this.pose.rot, 0, 0.3);
     this.pose.face = this.flinch > 6 ? 'hurt' : tgt.face;
     this.pose.grounded = tgt.grounded; this.pose.pivot = tgt.pivot;
     if (this.state === 'attack' && this.move && this.move.charging) this.pose.bodyY = (this.pose.bodyY || 0) + Math.sin(this.move.ct) * 1.5;
     // aplastar al caer y al agacharse para saltar; estirar al despegar
-    this.sq = lerp(this.sq || 0, sq, 0.45);
-    this.pose.sx = 1 + this.sq * 0.6; this.pose.sy = 1 - this.sq;
+    const sqT = PoseMotion.squash(this, sq); // cada cuerpo se aplasta y rebota a su manera
+    this.pose.sx = 1 + sqT * 0.6; this.pose.sy = 1 - sqT;
     if (!BATTLE.resim) recordSwoosh(this);
   }
 
@@ -23420,6 +24094,261 @@ KartRace.prototype.update = function (input, dt) { if (this.paused) return feelK
 const feelKartPredict = KartOnline.predict;
 KartOnline.predict = function (input) { const race = APP.kartRace; KartMotion.before(race); const out = feelKartPredict.call(this, input); KartMotion.after(race); return out; };
 
+// ---- js/fight-motion.js ----
+// ============================================================
+//  MOVIMIENTO FÍSICO DE LOS LUCHADORES
+//  · Transiciones sin saltos: la pose que se dibuja es la pose objetivo más un desfase que se
+//    desvanece con un resorte. Cuando el objetivo cambia de golpe (aterrizar, recibir un golpe,
+//    arrancar a correr, empezar un ataque) el cuerpo llega con su inercia en vez de teletransportarse.
+//    Dentro de un ataque el objetivo se respeta exacto: el puño sigue llegando justo donde pega.
+//  · Golpes en movimiento: quien ataca caminando o corriendo se desliza hacia el golpe con los pies
+//    frenando, y los golpes con estocada avanzan de verdad.
+//  · Cada cuerpo reacciona según su morfología y su peso: rigidez, rebote, giro al volar, cuánto
+//    aguanta un golpe sin despegar los pies y cómo se aplasta (el robot casi nada, el ajolote como gelatina).
+//  Todo corre dentro de la simulación con paso fijo (determinista: entra igual en rollback y en línea).
+// ============================================================
+const PM_ARR = ['armF', 'armB', 'legF', 'legB'], PM_SC = ['lean', 'bodyX', 'bodyY', 'head', 'jaw', 'tail', 'wing', 'hat'];
+const PM_DT = 1 / 60;
+// resorte amortiguado exacto (estable con cualquier rigidez): desfase x y velocidad v → tras un cuadro
+function pmSpring(x, v, w, z) {
+  if (z >= 0.999) { const e = Math.exp(-w * PM_DT), t = (v + w * x) * PM_DT; return [(x + t) * e, (v - w * t) * e]; }
+  const a = z * w, wd = w * Math.sqrt(1 - z * z), e = Math.exp(-a * PM_DT), c = Math.cos(wd * PM_DT), s = Math.sin(wd * PM_DT), B = (v + a * x) / wd;
+  const nx = e * (x * c + B * s);
+  return [nx, -a * nx + e * wd * (B * c - x * s)];
+}
+
+// ---------- cuerpos ----------
+// stiff: qué tan rápido regresa el cuerpo · damp: amortiguación al recibir (menos = se bambolea)
+// jelly: amortiguación del aplastamiento · squash: cuánto se aplasta · recoil: cuánto latiguea el golpe
+// plant: cuánto empuje aguanta en el suelo sin despegar · slide: cuánto patina al aguantarlo
+// spin: giro al salir volando · bounce: rebote contra el piso · thud: temblor al caer pesado · fx: qué suelta al recibir
+const BODY_DEFAULT = { stiff: 1, damp: 0.6, jelly: 0.65, squash: 0.6, recoil: 1, plant: 1, slide: 1, spin: 1, bounce: 0.55, thud: 0, fx: null };
+const BODY = {
+  nacho: { stiff: 1.0, damp: 0.62, jelly: 0.7, squash: 0.5, recoil: 0.85, plant: 1.12, slide: 0.9, spin: 0.9, bounce: 0.45, thud: 3 },
+  pablo: { stiff: 1.2, damp: 0.7, jelly: 0.75, squash: 0.55, recoil: 1.15, plant: 0.78, slide: 1.1, spin: 1.3, bounce: 0.62 },
+  daniel: { stiff: 1.05, damp: 0.6, jelly: 0.7, squash: 0.6, recoil: 1.0, plant: 1.0, slide: 1.0, spin: 1.05, bounce: 0.55, thud: 1 },
+  robes: { stiff: 0.85, damp: 0.5, jelly: 0.42, squash: 1.0, recoil: 0.7, plant: 1.4, slide: 0.75, spin: 0.72, bounce: 0.38, thud: 5 },
+  nicole: { stiff: 1.1, damp: 0.62, jelly: 0.7, squash: 0.6, recoil: 1.1, plant: 0.88, slide: 1.05, spin: 1.18, bounce: 0.6 },
+  torito: { stiff: 0.9, damp: 0.58, jelly: 0.6, squash: 0.55, recoil: 0.75, plant: 1.32, slide: 0.8, spin: 0.8, bounce: 0.4, thud: 4 },
+  chispa: { stiff: 1.5, damp: 0.85, jelly: 0.95, squash: 0.15, recoil: 0.7, plant: 1.15, slide: 0.95, spin: 0.9, bounce: 0.3, thud: 3, fx: 'metal' },
+  michi: { stiff: 1.25, damp: 0.55, jelly: 0.5, squash: 0.9, recoil: 1.25, plant: 0.62, slide: 1.2, spin: 1.5, bounce: 0.72 },
+  chilazo: { stiff: 1.0, damp: 0.45, jelly: 0.4, squash: 0.95, recoil: 1.05, plant: 0.95, slide: 1.0, spin: 1.15, bounce: 0.7, fx: 'juice' },
+  mariachi: { stiff: 1.0, damp: 0.62, jelly: 0.7, squash: 0.55, recoil: 1.0, plant: 1.02, slide: 1.0, spin: 1.0, bounce: 0.5, thud: 1 },
+  chupa: { stiff: 1.2, damp: 0.55, jelly: 0.55, squash: 0.7, recoil: 1.15, plant: 0.85, slide: 1.1, spin: 1.3, bounce: 0.6 },
+  dino: { stiff: 0.8, damp: 0.55, jelly: 0.55, squash: 0.6, recoil: 0.6, plant: 1.5, slide: 0.7, spin: 0.65, bounce: 0.32, thud: 6 },
+  luchador: { stiff: 1.0, damp: 0.6, jelly: 0.65, squash: 0.65, recoil: 0.9, plant: 1.08, slide: 0.95, spin: 1.1, bounce: 0.62, thud: 2 },
+  axo: { stiff: 0.9, damp: 0.35, jelly: 0.3, squash: 1.35, recoil: 1.2, plant: 0.82, slide: 1.1, spin: 1.25, bounce: 0.85, fx: 'water' },
+  puentin: { stiff: 1.15, damp: 0.66, jelly: 0.7, squash: 0.55, recoil: 1.05, plant: 0.9, slide: 1.05, spin: 1.15, bounce: 0.55 },
+};
+const BODY_CACHE = {};
+function bodyOf(f) {
+  const id = f && f.id;
+  if (BODY_CACHE[id]) return BODY_CACHE[id];
+  const b = Object.assign({}, BODY_DEFAULT, BODY[id] || {}), ch = typeof CHARS !== 'undefined' && CHARS[id];
+  // empuje que aguanta de pie: crece con el peso (un T-Rex no se levanta con un jab, el gato sí)
+  b.plantKb = 5.2 * b.plant * Math.sqrt((ch ? ch.weight : 100) / 100);
+  return (BODY_CACHE[id] = b);
+}
+
+// piernas frenando mientras el cuerpo se desliza hacia el golpe (adelante o hacia atrás)
+const SLIDE_FWD = { legF: [0.85, -0.32], legB: [-0.48, -0.95] }, SLIDE_BACK = { legF: [-0.15, -0.95], legB: [-0.72, -0.25] };
+// de pie aguantando el golpe: talones clavados
+const STAGGER_LEGS = { hurt: { legF: [0.72, -0.55], legB: [-0.62, -0.35], bodyY: 2 }, hurtHigh: { legF: [0.7, -0.45], legB: [-0.55, -0.4], bodyY: 0 }, hurtLow: { legF: [1.15, -1.55], legB: [0.25, -1.35], bodyY: 7 }, hurtBack: { legF: [0.95, -0.9], legB: [-0.3, -0.7], bodyY: 3 } };
+
+const PoseMotion = {
+  thr(c) { return c === 'bodyX' || c === 'bodyY' ? 5 : 0.2; },
+  zero() { return { armF: [0, 0], armB: [0, 0], legF: [0, 0], legB: [0, 0], lean: 0, bodyX: 0, bodyY: 0, head: 0, jaw: 0, tail: 0, wing: 0, hat: 0 }; },
+  // rigidez por estado: el viejo factor de mezcla k da la escala (más alto = responde más rápido)
+  params(f, k, B) {
+    if (f.state === 'attack') return [36, 1];
+    if (f.state === 'hitstun') return [21 * B.stiff, B.damp];
+    if (f.state === 'grabbed' || f.state === 'down') return [24 * B.stiff, Math.min(1, B.damp + 0.2)];
+    return [(18 + 30 * k) * (0.85 + 0.15 * B.stiff), 1];
+  },
+  step(f, tgt, k) {
+    const B = bodyOf(f);
+    if (f.state === 'attack' && f.move) tgt = this.movingAttack(f, tgt);
+    else if (f.state === 'hitstun' && f.grounded) tgt = this.stagger(f, tgt);
+    let o = f.po, v = f.pov;
+    if (!o) { o = f.po = this.zero(); v = f.pov = this.zero(); }
+    const last = f.pt, key = f.state === 'attack' && f.move ? f.move.key + ':' + f.move.bornT : f.state, changed = key !== f.pkey;
+    // dentro de un ataque los saltos del objetivo SON el golpe: se respetan exactos
+    const smooth = !(f.state === 'attack' && !changed);
+    if (last && smooth) {
+      for (const c of PM_ARR) for (let i = 0; i < 2; i++) { const d = last[c][i] - tgt[c][i]; if (changed || Math.abs(d) > 0.2) o[c][i] += d; }
+      for (const c of PM_SC) { const d = (last[c] || 0) - (tgt[c] || 0); if (changed || Math.abs(d) > this.thr(c)) o[c] += d; }
+    }
+    // nunca acumula de más (un giro de 2π no se "desenrolla" en la pose)
+    for (const c of PM_ARR) for (let i = 0; i < 2; i++) o[c][i] = clamp(o[c][i], -2.6, 2.6);
+    const [w, z] = this.params(f, k, B);
+    const out = Object.assign({}, tgt), pt = { lean: 0 };
+    for (const c of PM_ARR) {
+      const a = tgt[c] || BASE_POSE[c], r = [0, 0];
+      for (let i = 0; i < 2; i++) { const s = pmSpring(o[c][i], v[c][i], w, z); o[c][i] = s[0]; v[c][i] = s[1]; r[i] = a[i] + s[0]; }
+      out[c] = r; pt[c] = [a[0], a[1]];
+    }
+    for (const c of PM_SC) {
+      const a = tgt[c] || 0, s = pmSpring(o[c], v[c], w, z); o[c] = s[0]; v[c] = s[1];
+      out[c] = a + s[0]; pt[c] = a;
+    }
+    f.pt = pt; f.pkey = key;
+    return out;
+  },
+  // golpe dado caminando o corriendo: los pies frenan mientras el cuerpo se desliza; el torso hace el golpe
+  movingAttack(f, tgt) {
+    if (!f.grounded) return tgt;
+    const A = animFor(f, f.move), lim = A.limb || '';
+    if (A.spin || /foot|feet|tail/.test(lim) || f.move.def.crouch || A.base === 'crouch') return tgt;
+    const sp = Math.abs(f.vx), w = clamp((sp - 1.2) / Math.max(1, f.ch.run * 0.55), 0, 0.85);
+    if (w <= 0.01) return tgt;
+    const L = f.vx * f.face >= 0 ? SLIDE_FWD : SLIDE_BACK, o = Object.assign({}, tgt);
+    for (const c of ['legF', 'legB']) { const a = tgt[c] || BASE_POSE[c]; o[c] = [lerp(a[0], L[c][0], w), lerp(a[1], L[c][1], w)]; }
+    if (!BATTLE.resim && sp > 2.6 && f.sf % 4 === 0) spawnFx('dust', f.x - sign(f.vx) * 10, f.y - 4);
+    return o;
+  },
+  // aguantar el golpe de pie: el torso recibe y los talones se clavan
+  stagger(f, tgt) {
+    const L = STAGGER_LEGS[f.hurtPose] || STAGGER_LEGS.hurt;
+    return Object.assign({}, tgt, { grounded: true, legF: L.legF, legB: L.legB, bodyY: L.bodyY, lean: (tgt.lean || 0) * 0.7 });
+  },
+  // impulso al cuerpo (rad/s; bodyX/bodyY en px/s)
+  kick(f, imp) {
+    if (!f.pov) { f.po = this.zero(); f.pov = this.zero(); }
+    for (const c in imp) { if (Array.isArray(imp[c])) { f.pov[c][0] += imp[c][0]; f.pov[c][1] += imp[c][1]; } else if (c in f.pov) f.pov[c] += imp[c]; }
+  },
+  // aplastamiento con rebote propio de cada cuerpo (gelatina, robot, panza)
+  squash(f, target) {
+    const B = bodyOf(f);
+    f.sq = lerp(f.sq || 0, target, 0.45);
+    const s = pmSpring(f.sqo || 0, f.sqv || 0, 26, B.jelly); f.sqo = clamp(s[0], -0.35, 0.35); f.sqv = s[1];
+    return f.sq + f.sqo;
+  },
+};
+
+// velocidad de la marometa: arranca, se sostiene y frena suave (antes saltaba de 1 a 7 y de 7 a 1)
+function rollSpeed(sf, dur) {
+  const n = Math.max(8, Math.min(20, (dur || 24) - 4)), k = clamp((sf - 0.5) / n, 0, 1);
+  return 7.6 * Math.pow(Math.sin(Math.PI * k), 0.6) + (k >= 1 ? 1 : 0);
+}
+
+// ---------- golpes en movimiento ----------
+// agarre del piso durante un ataque en suelo: entra deslizando, se planta al pegar
+function attackGrip(f) {
+  const m = f.move, d = m && m.def;
+  if (!d) return 0.8;
+  if (d.dashAtk) return 0.3;
+  if (!d._hit0) { const hs = d.hits || []; d._hit0 = hs.length ? Math.min(...hs.map(h => h.f0)) : 6; d._hit1 = hs.length ? Math.max(...hs.map(h => h.f1)) : 10; }
+  if (m.carry && m.f < d._hit0) return 0.36;
+  if (m.f <= d._hit1) return 0.62;
+  return 0.95;
+}
+// estocada: los golpes que se lanzan con el cuerpo (bodyX en la pose de impacto) avanzan de verdad
+function moveStep(f, m) {
+  const d = m.def;
+  if (d._step === undefined) {
+    let s = d.step || 0;
+    if (!s && !d.air && !d.dashAtk && d.hits && d.hits.length && !String(m.key).startsWith('sp_')) {
+      const A = animFor(f, m), bx = A.h && A.h.bodyX || 0;
+      if (bx >= 5) s = Math.min(4.2, bx * 0.32);
+    }
+    d._step = s; d._stepAt = Math.max(1, (d._hit0 || Math.min(...(d.hits || [{ f0: 6 }]).map(h => h.f0))) - 2);
+  }
+  return d._step;
+}
+{
+  const startMove0 = Fighter.prototype.startMove;
+  Fighter.prototype.startMove = function (key) {
+    const vx = this.vx, ground = this.grounded;
+    startMove0.call(this, key);
+    if (this.move && ground && Math.abs(vx) > 1.5) this.move.carry = 1;
+  };
+  const updateMove0 = Fighter.prototype.updateMove;
+  Fighter.prototype.updateMove = function () {
+    const m = this.move;
+    updateMove0.call(this);
+    // patada en picada: mientras pega, baja en diagonal con el pie por delante
+    const dv = m && this.move === m && !this.grounded && m.def.dive, h0 = dv && m.def.hits[0];
+    if (h0 && m.f >= h0.f0 && m.f <= h0.f1) { this.vx = this.face * dv[0]; this.vy = Math.max(this.vy, dv[1]); }
+    if (!m || this.move !== m || !this.grounded || m.stepped) return;
+    const s = moveStep(this, m);
+    if (s && m.f >= m.def._stepAt) { m.stepped = true; this.vx = clamp(this.vx + this.face * s, -this.ch.run, this.ch.run); }
+  };
+  // aguantar de pie: el empuje se frena con los talones (más rápido que volando)
+  const physics0 = Fighter.prototype.physics;
+  Fighter.prototype.physics = function () {
+    if (this.state === 'hitstun' && this.grounded && this.lx) {
+      this.lx = approach(this.lx, 0, this.tr() * 0.55);
+      if (!BATTLE.resim && Math.abs(this.lx) > 2 && this.sf % 3 === 0) spawnFx('dust', this.x - sign(this.lx) * 12, this.y - 4);
+    }
+    physics0.call(this);
+  };
+  // caer: el cuerpo se aplasta según su peso y su consistencia; los pesados hacen temblar el piso
+  const land0 = Fighter.prototype.land;
+  Fighter.prototype.land = function (so) {
+    const vy = this.vy + this.ly, st = this.state, B = bodyOf(this);
+    land0.call(this, so);
+    if (!this.grounded) return;
+    this.sqv = (this.sqv || 0) + B.squash * clamp(vy, 0, 26) * 0.16;
+    if (B.thud >= 4 && vy > 13 && st !== 'hitstun') shake(B.thud * 0.45);
+    if (st === 'hitstun' && this.state === 'down' && B.thud) shake(B.thud);
+  };
+}
+
+// ---------- reacción al golpe según cuerpo y fuerza ----------
+const HitPhysics = {
+  react(att, t, hit, dir, was) {
+    const B = bodyOf(t), F = Math.hypot(t.lx, t.ly);
+    // 1. aguantar de pie: un golpe débil (para este cuerpo) no despega del piso: patina hacia atrás
+    if (was.grounded && was.surface && !hit.meteor && F <= B.plantKb && t.ly > -B.plantKb) {
+      t.grounded = true; t.surface = was.surface; t.y = was.surface.y;
+      t.lx *= B.slide; t.ly = 0; t.tumble = false;
+    }
+    // 2. latigazo del cuerpo: dónde entró el golpe decide hacia dónde se dobla
+    const I = (2.5 + Math.min(F, 26) * 0.7) * B.recoil, side = Math.sign(t.x - (att ? att.x : t.x - dir)) || dir, back = side === t.face;
+    const imp = t.hurtPose === 'hurtHigh' ? { lean: -0.9 * I, head: -1.05 * I, armF: [0.6 * I, -0.3 * I], armB: [0.7 * I, 0] }
+      : t.hurtPose === 'hurtLow' ? { lean: 0.85 * I, head: 0.45 * I, legF: [0.35 * I, -0.9 * I], bodyY: 14 * I, armF: [-0.4 * I, 0.3 * I] }
+      : back || t.hurtPose === 'hurtBack' ? { lean: 1.0 * I, head: -0.9 * I, armF: [-0.6 * I, 0], armB: [-0.7 * I, 0] }
+      : { lean: -0.65 * I, head: 0.55 * I, armF: [0.5 * I, 0.6 * I], armB: [0.6 * I, 0.4 * I] };
+    imp.tail = (back ? -1.4 : 1.4) * I; imp.jaw = 0.7 * I; imp.hat = -1.1 * I; imp.bodyX = -side * t.face * 9 * I;
+    PoseMotion.kick(t, imp);
+    t.sqv = (t.sqv || 0) + B.squash * clamp(F, 2, 26) * 0.22;
+    // 3. la fuerza de quien pega: los pegadores congelan un instante más el impacto
+    const pw = att && att.ch ? att.ch.power : 1, heavy = (hit.dmg || 0) >= 5;
+    if (att && heavy && pw >= 1.1 && !was.proj) { const ex = pw >= 1.2 ? 2 : 1; t.hitlag += ex; att.hitlag += ex; if (pw >= 1.2 && F > 10) shake(Math.min(10, F * 0.25)); }
+    // 4. lo que suelta cada cuerpo al recibir
+    if (!BATTLE.resim && B.fx && (hit.dmg || 0) >= 3) {
+      const px = t.x - side * 12, py = t.y - t.h * 0.55;
+      if (B.fx === 'metal') for (let i = 0; i < 3 + (hit.dmg >> 2); i++) spawnFx('spark', px, py, { col: i % 2 ? '#9be7ff' : '#fff3b0' });
+      else spawnFx('drop', px, py - 6, { col: B.fx === 'juice' ? '#7bd23f' : '#a9def9', life: 26 });
+    }
+  },
+};
+{
+  const applyHit0 = applyHit;
+  applyHit = function (att, t, hit, dir, opts = {}) {
+    const was = t ? { grounded: t.grounded, surface: t.surface, proj: !!opts.proj } : null;
+    const r = applyHit0(att, t, hit, dir, opts);
+    if (r === true && t && t.state === 'hitstun' && !opts.noLaunch) HitPhysics.react(att, t, hit, dir, was);
+    return r;
+  };
+}
+
+// ---------- dibujo: la pose ya es continua, se interpola también entre estados ----------
+if (typeof FightView !== 'undefined') {
+  const fighter0 = FightView.fighter;
+  FightView.fighter = function (f, alpha = GameFeel.alpha) {
+    const r = fighter0.call(this, f, alpha);
+    if (r === f || r.pose !== f.pose) return r;
+    const rec = this.fighters.get(f), p = rec && rec.from;
+    if (!p || p.face !== f.face || f.hitlag > 0 || p.dead || f.dead || Math.hypot(f.x - p.x, f.y - p.y) > 100) return r;
+    // los cuadros activos de un ataque se quedan exactos: el puño se ve donde pega
+    const m = f.state === 'attack' && f.move, active = m && m.def.hits && m.def.hits.some(h => m.f >= h.f0 - 1 && m.f <= h.f1 + 1);
+    if (active || ['ledge', 'grabbed', 'holding', 'respawn'].includes(f.state)) return r;
+    const pose = blendPose(p.pose, f.pose, alpha); pose.rot = f.pose.rot; pose.face = f.pose.face; pose.grounded = f.pose.grounded; pose.pivot = f.pose.pivot;
+    return { x: r.x, y: r.y, pose };
+  };
+}
+
 // ---- js/fps-supplies.js ----
 // Shared by local simulation and the authoritative online host. World loot
 // uses terrain/solid heights and an unobstructed reach, including upstairs.
@@ -25916,246 +26845,6 @@ const stageMusicGo=APP.go;APP.go=function(s){stageMusicGo.call(this,s);if(['batt
 // Legacy battle shuffle must not restart chip tunes over the stage score.
 const stagePlayBattle=Audio8.playBattle;Audio8.playBattle=function(...args){if(['battle','demo','netview','vs'].includes(APP.screen)){const id=APP.battle?.stage?.id||APP.lastSetup?.stage||'temple';KartMusic.play(STAGE_SCORE[id]?id:'temple');return;}return stagePlayBattle.apply(this,args);};
 
-// ---- js/stages4.js ----
-// ============================================================
-//  ARENAS DEL MISMO MUNDO: Mercado del Sol (la pista del Kart) y Sierra (el mundo del FPS)
-//  El fondo de estas peleas ES el mundo 3D de los otros dos juegos: se construye la escena real una vez,
-//  se fotografía desde un costado y la pelea se dibuja encima. Mismos edificios, mismos árboles, mismo cielo.
-//  En el Mercado los karts de la carrera cruzan la calle; en la Sierra caen granadas como en el FPS.
-//  Sin WebGL (o en modo ligero) el fondo se pinta en 2D con la misma paleta.
-// ============================================================
-const WorldShots = {
-  cache: new Map(), sprites: new Map(),
-  can3D() { return typeof KartGL !== 'undefined' && !IS_XBOX && !ART.lite && Kart3D.init() && !Kart3D.contextLost; },
-  // foto del mundo: un lienzo 16:9 o null (entonces quien llama pinta el respaldo 2D)
-  get(key) {
-    if (this.cache.has(key)) return this.cache.get(key);
-    let shot = null;
-    // nunca se desarma una carrera o una partida en curso para sacar la foto
-    if (this.can3D() && !APP.kartRace && !APP.fps) { try { shot = key === 'sierra' ? this.sierra() : this.mercado(); } catch (e) { console.error(e); shot = null; } }
-    else if (!this.can3D()) { this.cache.set(key, null); return null; }
-    else return null; // ocupado: se intenta de nuevo en el siguiente cuadro
-    this.cache.set(key, shot); return shot;
-  },
-  capture(scene, camera, sky, w = 1920, h = 1080) {
-    const r = Kart3D.renderer, old = { w: r.domElement.width, h: r.domElement.height, shadows: r.shadowMap.enabled, exposure: r.toneMappingExposure };
-    r.setRenderTarget(null); r.setScissorTest(false); r.setSize(w, h, false); r.setViewport(0, 0, w, h); r.shadowMap.enabled = true; r.toneMappingExposure = 1.02; r.setClearColor('#000000', 0);
-    camera.aspect = w / h; camera.updateProjectionMatrix(); if (sky) { sky.position.copy(camera.position); sky.updateMatrixWorld(); }
-    Style3D.inkBudget(true); r.render(scene, camera);
-    const cv = mkCanvas(w, h); cv.getContext('2d').drawImage(r.domElement, 0, 0);
-    r.setSize(old.w, old.h, false); r.shadowMap.enabled = old.shadows; r.toneMappingExposure = old.exposure;
-    return cv;
-  },
-  mercado() {
-    const T = KartGL, race = new KartRace(KART_TRACKS[0], 'daniel', 1, false, 444); Kart3D.build(race);
-    const C = race.course, s = 118, eye = C.world(s, .82, 3.1), look = C.world(s + 6, -2.4, 5.2), camera = new T.PerspectiveCamera(58, 16 / 9, .3, 6500);
-    for (const m of Kart3D.drivers) m.visible = false;
-    for (const m of [Kart3D.pickupShells, Kart3D.pickupMarks, Kart3D.coinInstances, ...(Kart3D.hazards || [])]) if (m) m.visible = false;
-    for (const m of Kart3D.staticChunks || []) m.visible = true;
-    camera.position.set(eye.x, eye.y, eye.z); camera.lookAt(look.x, look.y, look.z);
-    Kart3D.sun.position.set(eye.x - 65, eye.y + 110, eye.z - 50); Kart3D.sun.target.position.set(look.x, look.y, look.z); Kart3D.sun.target.updateMatrixWorld();
-    Kart3D.scene.updateMatrixWorld(true);
-    const shot = this.capture(Kart3D.scene, camera, Kart3D.skyMesh);
-    Kart3D.disposeScene(); Kart3D.race = null; KartPost.dispose();
-    return shot;
-  },
-  sierra() {
-    const T = KartGL, match = new FPSMatch(CHAR_ORDER.slice(0, 4).map((id, i) => ({ id, gun: i, bot: true }))); FPSView.build(match);
-    for (const m of [...FPSView.models, ...FPSView.pickupModels]) m.visible = false;
-    const camera = new T.PerspectiveCamera(60, 16 / 9, .2, 10000), x = -9, z = -30, y = FPSWorld.height(x, z) + 2.3;
-    camera.position.set(x, y, z); camera.lookAt(16, y + 2.4, 24);
-    FPSView.sun.position.set(x - 48, y + 64, z - 36); FPSView.sun.target.position.set(10, y, 10); FPSView.sun.target.updateMatrixWorld();
-    FPSView.scene.updateMatrixWorld(true);
-    const shot = this.capture(FPSView.scene, camera, FPSView.sky);
-    FPSView.dispose();
-    return shot;
-  },
-  // kart real de la carrera visto de lado (mira a la izquierda); para los que cruzan la arena del Mercado
-  kartSide(id, vehicle = 0) {
-    const key = id + ':' + vehicle; if (this.sprites.has(key)) return this.sprites.get(key);
-    let cv = null;
-    if (this.can3D()) try {
-      const T = KartGL, scene = new T.Scene(), camera = new T.PerspectiveCamera(24, 1.6, .1, 60), kart = KartModels.kart(id, vehicle), r = Kart3D.renderer;
-      scene.environment = Kart3D.environment; scene.environmentIntensity = .5; scene.add(kart); const sun = Kart3D.lighting(scene, 'town'); sun.castShadow = false; sun.position.set(40, 80, -30);
-      camera.position.set(11.5, 2.2, .1); camera.lookAt(0, 1.05, .1);
-      const old = { w: r.domElement.width, h: r.domElement.height }; r.setRenderTarget(null); r.setScissorTest(false); r.setSize(480, 300, false); r.setViewport(0, 0, 480, 300); r.setClearColor('#000000', 0);
-      Style3D.inkBudget(true); r.render(scene, camera); cv = mkCanvas(480, 300); cv.getContext('2d').drawImage(r.domElement, 0, 0);
-      r.setSize(old.w, old.h, false);
-      const done = new Set(), shared = new Set(KartModels.geometry.values()); scene.traverse(o => { if (o.geometry && !shared.has(o.geometry) && !done.has(o.geometry)) { done.add(o.geometry); o.geometry.dispose(); } });
-      kart.userData.shield?.material?.dispose();
-    } catch (e) { console.error(e); cv = null; }
-    this.sprites.set(key, cv); return cv;
-  },
-  // respaldo pintado: mismo cielo, mismas lomas, mismos árboles de bloque y fachadas de color
-  paint(c, cam, kind) {
-    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1f7fe0'); g.addColorStop(.45, '#58b6f2'); g.addColorStop(.78, '#c8f0ff'); g.addColorStop(1, '#ffe9c4'); c.fillStyle = g; c.fillRect(0, 0, W, H);
-    c.fillStyle = 'rgba(255,243,201,.9)'; c.beginPath(); c.arc(W * .2, 120, 52, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,243,201,.2)'; c.beginPath(); c.arc(W * .2, 120, 110, 0, TAU); c.fill();
-    const px = -cam.x * .05, py = -cam.y * .04;
-    for (let i = 0; i < 6; i++) { const x = ((i * 290 + px * .5) % 1700 + 1700) % 1700 - 200, y = 90 + (i % 3) * 60; c.fillStyle = '#a9c4f2'; c.beginPath(); c.ellipse(x, y + 12, 96, 26, 0, 0, TAU); c.fill(); c.fillStyle = '#fff'; for (const [dx, r] of [[-50, 30], [-8, 44], [42, 32]]) { c.beginPath(); c.arc(x + dx, y, r, 0, TAU); c.fill(); } }
-    for (const [par, base, col, amp] of [[.4, 380, '#8fc0ea', 90], [.7, 430, '#62b0a6', 70], [1, 480, '#4fa860', 50]]) {
-      c.fillStyle = col; c.beginPath(); c.moveTo(0, H);
-      for (let x = 0; x <= W; x += 40) c.lineTo(x, base + py - (Math.sin((x - px * par) * .006 + par * 3) * .5 + .5) * amp - (Math.sin((x - px * par) * .017) * .5 + .5) * amp * .4);
-      c.lineTo(W, H); c.closePath(); c.fill();
-    }
-    c.fillStyle = '#7fb568'; c.fillRect(0, 500 + py, W, H);
-    const walls = ['#ffc857', '#f47c5c', '#45b8c8', '#f58fb0', '#b99aee', '#fff0c8'];
-    for (let i = 0; i < 9; i++) {
-      const x = i * 170 - 80 + px, w = 150, h = kind === 'sierra' ? 0 : 150 + hash1(i, 3) * 110, y = 520 + py;
-      if (h) { c.fillStyle = walls[i % walls.length]; c.strokeStyle = Style3D.INK; c.lineWidth = 4; c.fillRect(x, y - h, w, h); c.strokeRect(x, y - h, w, h); c.fillStyle = '#f0876a'; c.fillRect(x - 6, y - h - 14, w + 12, 16); c.fillStyle = '#58b4e6'; for (let j = 0; j < 3; j++)c.fillRect(x + 18 + j * 44, y - h + 34, 26, 40); }
-      const tx = x + 160 * (kind === 'sierra' ? 1 : .0) + (kind === 'sierra' ? hash1(i, 9) * 60 : -14), ty = 530 + py;
-      c.fillStyle = '#9a6a44'; c.fillRect(tx - 7, ty - 90, 14, 90);
-      const tones = i % 4 === 1 ? ['#8b5fd0', '#b58af0', '#d9bcff'] : ['#3f9f52', '#62bf55', '#a2de5e'];
-      for (const [dx, dy, r, t] of [[-26, -92, 34, 0], [24, -98, 36, 0], [0, -128, 40, 1], [-6, -158, 28, 2]]) { c.fillStyle = tones[t]; c.beginPath(); c.arc(tx + dx, ty + dy, r, 0, TAU); c.fill(); }
-    }
-  },
-  // dibuja la foto con un poco de paralaje; false = no hay foto (pinta el respaldo)
-  draw(c, cam, key) {
-    const img = this.get(key);
-    if (!img) { this.paint(c, cam, key); return false; }
-    const s = 1.14, x = (W - W * s) / 2 - clamp(cam.x * .07, -80, 80), y = (H - H * s) / 2 - clamp(cam.y * .05, -40, 40) - 6;
-    c.drawImage(img, x, y, W * s, H * s); return true;
-  },
-};
-
-STAGE_INFO.push(
-  { id: 'mercado', name: 'Mercado del Sol', desc: 'La calle de la carrera: toldos para subirse y los karts cruzan a toda velocidad.', song: 'mercado' },
-  { id: 'sierra', name: 'Sierra', desc: 'La plaza del FPS: cajas, sacos de arena y granadas que caen del cielo.', song: 'sierra' },
-);
-
-// tinta y relleno con el mismo trazo de los personajes
-function inkPath(c, fill, lw = 4) { c.fillStyle = fill; c.fill(); c.lineJoin = 'round'; c.lineWidth = lw; c.strokeStyle = Style3D.INK; c.stroke(); }
-// isla flotante: tapa plana y cuerpo que se angosta hacia abajo
-function islandBody(c, s, depth, top, body, shadeCol) {
-  c.beginPath(); c.moveTo(s.x - 6, s.y + 8); c.lineTo(s.x + s.w + 6, s.y + 8); c.lineTo(s.x + s.w - 40, s.y + depth * .45);
-  c.quadraticCurveTo(s.x + s.w * .62, s.y + depth, s.x + s.w * .5, s.y + depth * 1.06); c.quadraticCurveTo(s.x + s.w * .36, s.y + depth, s.x + 40, s.y + depth * .45); c.closePath(); inkPath(c, body, 5);
-  c.save(); c.clip(); c.fillStyle = shadeCol; c.fillRect(s.x - 10, s.y + depth * .5, s.w + 20, depth); c.restore();
-  c.beginPath(); roundRect(c, s.x - 10, s.y, s.w + 20, 26, 9); inkPath(c, top, 5);
-}
-
-STAGE_DEFS.mercado = () => ({
-  name: 'Mercado del Sol', song: 'mercado', grade: { vig: .35 },
-  solids: [surf(-470, 0, 940, 64, { ledge: 1 })],
-  plats: [
-    surf(-390, -140, 200, 14, { plat: 1, awning: '#f25c54' }),
-    surf(190, -140, 200, 14, { plat: 1, awning: '#2ec4b6' }),
-    surf(-95, -270, 190, 14, { plat: 1, banner: 1, move: (t, s) => [s.bx + Math.sin(t * .012) * 120, s.by] }),
-  ],
-  karts: [], nextKarts: 780, kartDir: 1, wave: 0, totalMix: false, nextNades: 520,
-  update() {
-    this.nextKarts--;
-    // Esmash Total: en la gran final también caen las granadas del FPS
-    if (this.totalMix && --this.nextNades <= 100) {
-      if (this.nextNades === 100) warnBanner('¡Granadas!', '#ff8c42');
-      if (this.nextNades <= 0) { const from = pick([-1, 1]); for (let i = 0; i < 2; i++) spawnProjectile(null, { type: 'cannon', x: from * 1250, y: -420, delay: 10 + i * 40, toX: rand(-380, 380), r: 17, life: 400, dmg: 15, ang: 62, bkb: 10, kbg: 9, col: '#2f7d46', explodeGround: 1, grav: .34 }); this.nextNades = randi(900, 1300); }
-    }
-    if (this.nextKarts === 110) { this.kartDir = pick([-1, 1]); warnBanner(this.kartDir > 0 ? '¡Vienen los karts! →' : '← ¡Vienen los karts!', '#ffc53d'); }
-    if (this.nextKarts <= 0 && this.nextKarts > -70 && this.nextKarts % 23 === 0) {
-      this.karts.push({ x: this.kartDir > 0 ? -1500 : 1500, dir: this.kartDir, who: (this.wave * 3 + this.karts.length + 5) % CHAR_ORDER.length, veh: (this.wave + this.karts.length) % 4, v: 27 + this.karts.length * 1.5 });
-      if (this.nextKarts === 0) Audio8.sfx('rumble');
-    }
-    if (this.nextKarts <= -70 && !this.karts.length) { this.nextKarts = randi(900, 1300); this.wave++; }
-    const floor = this.solids[0];
-    for (const k of this.karts) {
-      k.x += k.dir * k.v;
-      // solo atropella sobre la calle: los toldos y el aire son refugio
-      if (k.x < floor.x - 40 || k.x > floor.x + floor.w + 40) continue;
-      const r = { x: k.x - 78, y: floor.y - 82, w: 156, h: 82 };
-      for (const f of BATTLE.fighters) {
-        if (f.kartCd > 0) { f.kartCd--; continue; }
-        if (f.dead || f.intangibleToStage()) continue;
-        if (rectRect(r, f.hurtbox())) { f.kartCd = 50; applyHit(null, f, { dmg: 15, ang: 52, bkb: 14, kbg: 6, sfx: 'bighit' }, k.dir, { unblockable: true }); shake(5); }
-      }
-    }
-    this.karts = this.karts.filter(k => Math.abs(k.x) < 1700);
-  },
-  drawBG(c, cam) { WorldShots.draw(c, cam, 'mercado'); },
-  drawStage(c) {
-    const s = this.solids[0];
-    islandBody(c, s, 250, '#8e93ad', '#d9a36e', 'rgba(120,70,60,.28)');
-    // adoquín en el cuerpo y bordillo rojo y blanco como el de la pista
-    c.save(); c.beginPath(); c.rect(s.x, s.y + 26, s.w, 90); c.clip(); c.strokeStyle = 'rgba(110,70,50,.4)'; c.lineWidth = 2;
-    for (let row = 0; row < 4; row++)for (let x = s.x - 40 + (row % 2) * 34; x < s.x + s.w; x += 68) { c.beginPath(); roundRect(c, x, s.y + 32 + row * 22, 60, 17, 5); c.stroke(); }
-    c.restore();
-    for (let x = s.x - 10, i = 0; x < s.x + s.w + 10; x += 34, i++) { c.fillStyle = i % 2 ? '#f6f1e4' : '#ee5d4c'; c.fillRect(x, s.y + 14, Math.min(34, s.x + s.w + 10 - x), 10); }
-    c.fillStyle = '#fbf2d7'; for (let x = s.x + 30; x < s.x + s.w - 60; x += 110)c.fillRect(x, s.y + 5, 56, 5);
-    c.strokeStyle = Style3D.INK; c.lineWidth = 5; c.beginPath(); roundRect(c, s.x - 10, s.y, s.w + 20, 26, 9); c.stroke();
-    for (const p of this.plats) {
-      if (p.awning) {
-        // toldo de puesto: lona a rayas con fleco, colgada de dos cuerdas
-        c.strokeStyle = 'rgba(23,18,38,.55)'; c.lineWidth = 3; for (const dx of [16, p.w - 16]) { c.beginPath(); c.moveTo(p.x + dx, p.y); c.lineTo(p.x + dx + (dx < 50 ? -18 : 18), p.y - 420); c.stroke(); }
-        c.beginPath(); c.moveTo(p.x - 6, p.y - 4); c.lineTo(p.x + p.w + 6, p.y - 4); c.lineTo(p.x + p.w + 6, p.y + 16);
-        for (let i = 9; i >= 0; i--) { const x0 = p.x - 6 + (p.w + 12) * i / 10; c.quadraticCurveTo(x0 + (p.w + 12) / 20, p.y + 34, x0, p.y + 16); }
-        c.closePath(); c.save(); c.clip(); for (let i = 0; i < 10; i++) { c.fillStyle = i % 2 ? '#fff5e0' : p.awning; c.fillRect(p.x - 6 + (p.w + 12) * i / 10, p.y - 8, (p.w + 12) / 10 + 1, 50); } c.fillStyle = 'rgba(23,18,38,.14)'; c.fillRect(p.x - 6, p.y + 10, p.w + 12, 30); c.restore();
-        c.lineWidth = 4; c.strokeStyle = Style3D.INK; c.lineJoin = 'round'; c.stroke();
-      } else {
-        // papel picado: una tabla con banderines que se mecen
-        c.strokeStyle = 'rgba(23,18,38,.5)'; c.lineWidth = 3; c.beginPath(); c.moveTo(p.x - 260, p.y - 60); c.quadraticCurveTo(p.x + p.w / 2, p.y + 14, p.x + p.w + 260, p.y - 60); c.stroke();
-        c.beginPath(); roundRect(c, p.x - 4, p.y - 2, p.w + 8, 16, 7); inkPath(c, '#f0b660');
-        for (let i = 0; i < 7; i++) { const x = p.x + 6 + i * (p.w - 12) / 7, sway = Math.sin(this.t * .06 + i) * 3; c.beginPath(); c.moveTo(x, p.y + 14); c.lineTo(x + (p.w - 12) / 7 - 4, p.y + 14); c.lineTo(x + (p.w - 12) / 14 + sway, p.y + 40); c.closePath(); inkPath(c, ['#ff7aa8', '#ffd23f', '#2ec4b6', '#b48cf2'][i % 4], 3); }
-      }
-    }
-    // los karts de la carrera, de lado
-    for (const k of this.karts) {
-      const img = WorldShots.kartSide(CHAR_ORDER[k.who], k.veh), bob = Math.sin(this.t * .9 + k.x * .01) * 1.5;
-      c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(k.x, s.y + 2, 84, 9, 0, 0, TAU); c.fill();
-      c.save(); c.translate(k.x, s.y + bob); if (k.dir > 0) c.scale(-1, 1);
-      if (img) c.drawImage(img, -112, -128, 224, 140);
-      else { c.beginPath(); roundRect(c, -80, -52, 160, 40, 16); inkPath(c, ['#f25c54', '#ffd23f', '#3ab4f2', '#7bd389'][k.veh]); for (const wx of [-52, 52]) { c.beginPath(); c.arc(wx, -14, 20, 0, TAU); inkPath(c, '#2b2440'); } c.beginPath(); c.arc(0, -70, 24, 0, TAU); inkPath(c, (LOOKS[CHAR_ORDER[k.who]] || {}).skin || '#c68b62'); }
-      c.restore();
-      // estela de velocidad
-      c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 4; c.lineCap = 'round'; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(k.x - k.dir * (96 + i * 26), s.y - 26 - i * 22); c.lineTo(k.x - k.dir * (170 + i * 40), s.y - 26 - i * 22); c.stroke(); }
-    }
-  },
-  drawFG() { },
-});
-
-STAGE_DEFS.sierra = () => ({
-  name: 'Sierra', song: 'sierra', grade: { vig: .35 },
-  solids: [surf(-460, 0, 920, 64, { ledge: 1 })],
-  plats: [
-    surf(-400, -128, 190, 14, { plat: 1, bags: 1 }),
-    surf(215, -150, 180, 14, { plat: 1, crates: 1 }),
-    surf(-90, -285, 180, 14, { plat: 1, drone: 1, move: (t, s) => [s.bx + Math.sin(t * .009) * 170, s.by + Math.sin(t * .031) * 14] }),
-  ],
-  nextNades: 700,
-  update() {
-    this.nextNades--;
-    if (this.nextNades === 100) warnBanner('¡Granadas!', '#ff8c42');
-    if (this.nextNades === 0) {
-      const from = pick([-1, 1]);
-      for (let i = 0; i < 3; i++) spawnProjectile(null, { type: 'cannon', x: from * 1250, y: -420, delay: 10 + i * 34, toX: rand(-380, 380), r: 17, life: 400, dmg: 15, ang: 62, bkb: 10, kbg: 9, col: '#2f7d46', explodeGround: 1, grav: .34 });
-      this.nextNades = randi(820, 1200);
-    }
-  },
-  drawBG(c, cam) { WorldShots.draw(c, cam, 'sierra'); },
-  drawStage(c) {
-    const s = this.solids[0];
-    islandBody(c, s, 240, '#f4dcc0', '#c9905e', 'rgba(110,70,50,.3)');
-    // losas de la plaza y pasto en las orillas
-    c.strokeStyle = 'rgba(150,110,90,.55)'; c.lineWidth = 2; for (let x = s.x + 46; x < s.x + s.w; x += 58) { c.beginPath(); c.moveTo(x, s.y + 3); c.lineTo(x - 8, s.y + 24); c.stroke(); }
-    for (const [x0, dir] of [[s.x - 8, 1], [s.x + s.w + 8, -1]]) for (let i = 0; i < 5; i++) { c.beginPath(); c.arc(x0 + dir * (8 + i * 15), s.y + 3, 12 - i, Math.PI, 0); inkPath(c, i % 2 ? '#93d860' : '#6fc457', 3); }
-    for (const p of this.plats) {
-      if (p.bags) {
-        // sacos de arena apilados hasta el piso (cobertura del FPS)
-        const rows = Math.round((s.y - p.y) / 32);
-        for (let row = rows - 1; row >= 0; row--)for (let i = 0; i < 4; i++) { const w = p.w / 4, x = p.x + i * w + (row % 2 ? w * .25 : -w * .1), y = p.y + 4 + row * 32; if (x + w > p.x + p.w + 14) continue; c.beginPath(); roundRect(c, x, y, w + 2, 30, 12); inkPath(c, row % 2 ? '#f2d896' : '#e8c878', 3); }
-        c.beginPath(); roundRect(c, p.x - 6, p.y - 2, p.w + 12, 16, 8); inkPath(c, '#f6e2a8');
-      } else if (p.crates) {
-        // cajas de suministros: las mismas naranjas con herraje azul
-        const size = (s.y - p.y - 6) / 2;
-        for (let row = 0; row < 2; row++)for (let i = 0; i < 2; i++) { const x = p.x + 8 + i * (size + 6) + (row ? 0 : 10), y = p.y + 8 + row * size; c.beginPath(); roundRect(c, x, y, size, size - 2, 6); inkPath(c, '#f0b660'); c.strokeStyle = '#c9843a'; c.lineWidth = 5; c.beginPath(); c.moveTo(x + 8, y + 8); c.lineTo(x + size - 8, y + size - 10); c.moveTo(x + size - 8, y + 8); c.lineTo(x + 8, y + size - 10); c.stroke(); c.fillStyle = '#5fa7c4'; for (const cx of [x + 3, x + size - 11]) c.fillRect(cx, y + 3, 8, size - 8); }
-        c.beginPath(); roundRect(c, p.x - 4, p.y - 2, p.w + 8, 16, 6); inkPath(c, '#ffd08a');
-      } else {
-        // dron de suministros: plataforma con dos rotores
-        c.beginPath(); roundRect(c, p.x - 4, p.y - 2, p.w + 8, 18, 9); inkPath(c, '#45b8c8');
-        c.fillStyle = '#ffd23f'; c.fillRect(p.x + p.w / 2 - 16, p.y + 3, 32, 8);
-        for (const dx of [18, p.w - 18]) { c.strokeStyle = Style3D.INK; c.lineWidth = 4; c.beginPath(); c.moveTo(p.x + dx, p.y - 2); c.lineTo(p.x + dx, p.y - 20); c.stroke(); const sp = Math.abs(Math.sin(this.t * .7 + dx)) * 44 + 10; c.beginPath(); c.ellipse(p.x + dx, p.y - 22, sp, 5, 0, 0, TAU); c.fillStyle = 'rgba(255,255,255,.75)'; c.fill(); c.lineWidth = 2; c.stroke(); }
-      }
-    }
-  },
-  drawFG() { },
-});
-
 // ---- js/music-band.js ----
 // ============================================================
 //  LA BANDA — banda sonora de los tres juegos
@@ -26172,7 +26861,7 @@ STAGE_DEFS.sierra = () => ({
 // ============================================================
 const Band = {
   // estilo por tema (los que no aparecen usan disco)
-  STYLE: { temple: 'chill', volcano: 'samba', ship: 'cumbia', space: 'synth', city: 'funk', stadium: 'samba', xochi: 'cumbia', pyramid: 'chill', mercado: 'cumbia', volcan: 'samba', neon: 'synth', aurora: 'synth', sierra: 'funk', total: 'funk' },
+  STYLE: { temple: 'chill', volcano: 'samba', ship: 'cumbia', space: 'synth', city: 'funk', stadium: 'samba', xochi: 'cumbia', pyramid: 'chill', mercado: 'cumbia', volcan: 'samba', neon: 'synth', aurora: 'synth', total: 'funk' },
   // ritmos de la melodía: pasos (semicorcheas) dentro de una frase de dos compases
   RHYTHM: {
     cumbia: [0, 3, 6, 8, 12, 14, 16, 19, 22, 24, 28], disco: [0, 4, 6, 8, 11, 14, 16, 20, 22, 24, 27], funk: [0, 3, 4, 6, 10, 12, 16, 19, 20, 22, 26, 28],
@@ -26424,8 +27113,6 @@ const Band = {
   };
 }
 // La arena de la Sierra tiene su propia versión del tema del FPS (otra tonalidad, melodía invertida).
-STAGE_SCORE.sierra = { ...STAGE_SCORE.aurora, title: 'Plaza eléctrica', bpm: 118, key: 1, melody: STAGE_SCORE.aurora.melody.slice().reverse(), energy: .85 };
-KartMusic.themes.sierra = { bpm: 118, key: 1, lead: .7 };
 
 // ---- js/shell-ui.js ----
 // One front door, one persistent party, and the same three preparation steps.
@@ -26812,11 +27499,11 @@ const Total = {
   fight() {
     const devs = ShellUI.localDevices();
     const players = this.ids.map((id, i) => ({ port: i, char: id, dev: i < this.humans ? devs[i] : null, cpu: i < this.humans ? 0 : ShellUI.config.cpuLevel, remote: i < this.humans ? '' : null, team: i % 2, uid: null }));
-    APP.showVS({ players, stage: 'mercado', rules: { mode: 'stock', stocks: 3, time: 3, items: 2, teams: false, party: false, tournament: false }, party: null, total: true });
+    APP.showVS({ players, stage: 'stadium', rules: { mode: 'stock', stocks: 3, time: 3, items: 2, teams: false, party: false, tournament: false }, party: null, total: true });
   },
   // ventajas de la final: vidas según la tabla y Golpe Final para quien va primero
   dressFinal(battle) {
-    const R = this.ranks(); battle.stage.totalMix = true;
+    const R = this.ranks();
     for (const f of battle.fighters) { const k = R.place(f.port); f.stocks = this.STOCKS[k]; if (k === 0) f.finalReady = true; }
   },
   // ---------- cierre de ronda ----------

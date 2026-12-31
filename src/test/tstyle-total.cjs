@@ -33,23 +33,12 @@ const {chromium}=require('playwright'),{pathToFileURL}=require('node:url'),path=
   m.damage(me,foe,20);FPSPop.scan(m);ok('repeated hits add up in the same number',FPSPop.list.length===1&&Math.round(FPSPop.list[0].value)===50);
   ok('pickups float under a light beam',FPSView.pickupModels.every(q=>q.userData.beam&&q.userData.baseY!==undefined));
   FPSMenu.exit();
-  // ---------- arenas del mismo mundo ----------
-  ok('two arenas are set in the kart and FPS worlds',STAGE_INFO.some(s=>s.id==='mercado')&&STAGE_INFO.some(s=>s.id==='sierra')&&STAGE_INFO.length===10);
-  const varied=cv=>{if(!cv)return false;const d=cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data,seen=new Set(),hop=4*Math.max(1,Math.floor(d.length/4/3000)|1);for(let i=0;i<d.length;i+=hop)seen.add((d[i]>>4)+','+(d[i+1]>>4)+','+(d[i+2]>>4));return seen.size>12;};
-  const shotM=WorldShots.get('mercado'),shotS=WorldShots.get('sierra');
-  ok('arena backdrops are photographs of the real 3D worlds',shotM?.width===1920&&shotS?.width===1920&&varied(shotM)&&varied(shotS));
-  ok('taking the photographs leaves no race or match behind',!Kart3D.scene&&!FPSView.scene&&!APP.kartRace&&!APP.fps);
-  ok('crossing karts are sprites of the real kart models',varied(WorldShots.kartSide('torito',1)));
-  const cv=mkCanvas(320,180),c=cv.getContext('2d');c.scale(.25,.25);WorldShots.paint(c,{x:0,y:0},'sierra');ok('a painted fallback exists without WebGL',varied(cv));
-  const fight=stage=>{APP.startBattle({players:[{port:0,char:'daniel',dev:'kb1'},{port:1,char:'torito',cpu:5}],stage,rules:{mode:'stock',stocks:3,items:0}});const B=APP.battle;B.phase='fight';for(const f of B.fighters){f.brain=null;f.invuln=0;}return B;};
-  const ground=(B,f,x)=>{const s=B.stage.solids[0];f.x=x;f.y=s.y;f.vx=f.vy=0;f.grounded=true;f.surface=s;f.state='idle';};
-  let B=fight('mercado');ground(B,B.fighters[0],0);const awning=B.stage.plats[0];Object.assign(B.fighters[1],{x:awning.x+awning.w/2,y:awning.y,grounded:true,surface:awning,state:'idle',vx:0,vy:0});
-  B.stage.nextKarts=1;let hit=false,safe=true;for(let i=0;i<260;i++){ground(B,B.fighters[0],0);Object.assign(B.fighters[1],{x:awning.x+awning.w/2,y:awning.y,grounded:true,surface:awning,vx:0,vy:0});B.stage.update();if(B.fighters[0].percent>0)hit=true;if(B.fighters[1].percent>0)safe=false;}
-  ok('karts run over a fighter standing on the street',hit,{percent:B.fighters[0].percent});ok('the awnings are a refuge from the karts',safe);
-  B=fight('sierra');B.stage.nextNades=1;const before=B.projectiles.length;B.stage.update();const after=B.projectiles.length;
-  ok('grenades fall on the Sierra arena',after-before===3,{before,after});BATTLE=null;APP.battle=null;
+  // ---------- escenarios de pelea ----------
+  // Mercado y Sierra (fotos de los mundos 3D) se quitaron a petición: quedan los ocho escenarios pintados
+  ok('the fighting game keeps its eight painted stages',STAGE_INFO.length===8&&!STAGE_INFO.some(s=>s.id==='mercado'||s.id==='sierra')&&typeof WorldShots==='undefined');
+  let B;
   // ---------- la banda ----------
-  ok('every composition has a style and the band graph has a room and a compressor',Object.keys(STAGE_SCORE).every(id=>Band.STYLE[id])&&Object.keys(STAGE_SCORE).length===14);
+  ok('every composition has a style and the band graph has a room and a compressor',Object.keys(STAGE_SCORE).every(id=>Band.STYLE[id])&&Object.keys(STAGE_SCORE).length===13);
   const race=new KartRace(KART_TRACKS[0],'daniel',1,false,5);APP.kartRace=race;APP.screen='kartRace';race.player.completedLaps=2;for(let i=0;i<200;i++)KartMusic.direct();
   ok('the last lap speeds the music up and raises the intensity',KartMusic.tempo>1.05&&KartMusic.heat>.95,{tempo:KartMusic.tempo,heat:KartMusic.heat});
   race.player.completedLaps=0;for(let i=0;i<200;i++)KartMusic.direct();ok('earlier laps play at the written tempo',KartMusic.tempo===1&&KartMusic.heat<.8);APP.kartRace=null;APP.screen='title';
@@ -68,10 +57,10 @@ const {chromium}=require('playwright'),{pathToFileURL}=require('node:url'),path=
   ok('the race podium carries kills and grenades into combat',m.players.map(q=>q.kills).join()==='1,2,0,0'&&m.players.map(q=>q.grenades).join()==='2,3,1,1');
   m.players[0].kills=8;m.players[3].kills=5;m.players[1].kills=3;m.players[2].kills=1;APP.go('fpsResults');
   ok('combat placings are added to the table',Total.round===2&&Total.points.join()==='17,15,6,12'&&!APP.fps,{points:Total.points});
-  Total.start();ok('the final is announced on the versus screen',APP.screen==='vs'&&APP.pendingSetup.total&&APP.pendingSetup.stage==='mercado');
+  Total.start();ok('the final is announced on the versus screen',APP.screen==='vs'&&APP.pendingSetup.total&&APP.pendingSetup.stage==='stadium');
   APP.startBattle(APP.pendingSetup);B=APP.battle;const byPort=i=>B.fighters.find(f=>f.port===i);
   ok('the table decides lives and the leader arrives with the final smash',[0,1,2,3].map(i=>byPort(i).stocks).join()==='3,3,2,2'&&byPort(0).finalReady&&!byPort(1).finalReady,{stocks:[0,1,2,3].map(i=>byPort(i).stocks)});
-  ok('the final mixes the kart and grenade hazards',B.stage.id==='mercado'&&B.stage.totalMix===true);
+  ok('the final is played in the stadium',B.stage.id==='stadium');
   APP.showResults({ranked:[{port:3},{port:0},{port:1},{port:2}]});
   ok('the final is worth double and crowns a champion',Total.done&&Total.points.join()==='31,25,12,32'&&Total.ranks().order[0]===3&&APP.screen==='totalNext'&&!APP.battle,{points:Total.points});
   ok('the champion screen draws without errors',(()=>{try{Total.draw();return true;}catch(e){return e.message;}})()===true);

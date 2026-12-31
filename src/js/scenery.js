@@ -306,16 +306,20 @@ SCENERY.temple = {
 // ================================================================
 SCENERY.volcano = {
   light: { dir: [0.25, 0.97], rim: '#ff8a3d', rimA: 0.85, shade: 'rgba(25,5,20,.5)', amb: 'rgba(255,90,30,.07)' },
-  grade: { bloom: 0.26, bloomPow: 3, top: 'rgba(20,10,50,.45)', bottom: 'rgba(255,90,20,.25)', vig: 0.72 },
+  // cielo frío (violeta) contra lava caliente: así la roca y los peleadores se leen contra el fondo
+  grade: { bloom: 0.3, bloomPow: 3, top: 'rgba(40,20,110,.42)', bottom: 'rgba(255,100,30,.22)', vig: 0.58 },
   drawBG(c, cam) {
     const t = this.t, erupt = this.lavaPhase !== 'idle';
     const g = c.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#040306'); g.addColorStop(0.45, '#140709'); g.addColorStop(0.78, '#43110b'); g.addColorStop(1, '#8e3110');
+    g.addColorStop(0, '#0a0718'); g.addColorStop(0.4, '#1d0d26'); g.addColorStop(0.72, '#521810'); g.addColorStop(1, '#b4461a');
     c.fillStyle = g; c.fillRect(0, 0, W, H);
+    // estrellas que se asoman entre el humo
+    c.fillStyle = 'rgba(220,200,255,.55)';
+    for (let i = 0; i < 40; i++) { const sx = ((hash1(i, 41) * W * 1.4 - cam.x * 0.01) % W + W) % W, sy = hash1(i, 42) * H * 0.35; if (Math.sin(t * 0.03 + i * 1.7) > -0.2) c.fillRect(sx, sy, 1.4, 1.4); }
     // humo alto, iluminado por debajo
     const smoke = ART.layer('volc-smoke', 2400, 720, (x, w) => {
       const r = srand(51);
-      for (let i = 0; i < 22; i++) { const cw = 380 + r() * 380, ch = 140 + r() * 90, cx = r() * w, cy = 60 + r() * 260; x.globalAlpha = 0.55 + r() * 0.35; x.drawImage(ART.cloud(300 + i, Math.round(cw), Math.round(ch), '#120a0d', '#5a2216'), cx - cw / 2, cy - ch / 2, cw, ch); }
+      for (let i = 0; i < 22; i++) { const cw = 380 + r() * 380, ch = 140 + r() * 90, cx = r() * w, cy = 60 + r() * 260; x.globalAlpha = 0.55 + r() * 0.35; x.drawImage(ART.cloud(300 + i, Math.round(cw), Math.round(ch), '#130c1c', '#4e1e24'), cx - cw / 2, cy - ch / 2, cw, ch); }
       x.globalAlpha = 1;
     });
     ART.drawLayer(c, smoke, cam, 0.03, 0);
@@ -339,7 +343,7 @@ SCENERY.volcano = {
           x.strokeStyle = col; x.lineWidth = lw * (1 - i * 0.08); x.beginPath(); pts.forEach(([a, b], k) => k ? x.lineTo(a, b) : x.moveTo(a, b)); x.stroke();
         }
       }
-      const hz = x.createLinearGradient(0, 420, 0, 720); hz.addColorStop(0, 'rgba(120,30,15,0)'); hz.addColorStop(1, 'rgba(150,45,15,.75)');
+      const hz = x.createLinearGradient(0, 420, 0, 720); hz.addColorStop(0, 'rgba(120,30,15,0)'); hz.addColorStop(1, 'rgba(150,45,15,.5)');
       x.globalCompositeOperation = 'source-atop'; x.fillStyle = hz; x.fillRect(0, 0, w, 720);
     });
     const px = -cam.x * 0.03, py = -cam.y * 0.02;
@@ -356,12 +360,32 @@ SCENERY.volcano = {
     }
     c.globalAlpha = 1;
     void py;
+    // relámpagos volcánicos dentro de la columna de ceniza (más seguido en erupción)
+    const bolt = Math.floor(t / 7), fire = hash1(bolt, 71) < (erupt ? 0.18 : 0.025);
+    if (fire) {
+      const r = srand(bolt), a = 1 - (t % 7) / 7;
+      c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; c.lineJoin = 'round';
+      let bx = crX + (r() - 0.5) * 160, by = crY - 120 - r() * 160; const pts = [[bx, by]];
+      for (let k = 0; k < 7; k++) { bx += (r() - 0.5) * 50; by += 14 + r() * 18; pts.push([bx, by]); }
+      for (const [lw, col] of [[9, `rgba(170,140,255,${0.18 * a})`], [3, `rgba(210,200,255,${0.7 * a})`], [1.2, `rgba(255,255,255,${a})`]]) {
+        c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); pts.forEach(([p, q], k) => k ? c.lineTo(p, q) : c.moveTo(p, q)); c.stroke();
+      }
+      ART.drawGlow(c, pts[3][0], pts[3][1], 160, '#b8a8ff', 0.35 * a);
+      c.restore();
+    }
+    // contraluz: un mar de lava lejano detrás de las agujas, para que la roca cercana se recorte
+    const hy = H * 0.74 - cam.y * 0.05;
+    c.save(); c.globalCompositeOperation = 'lighter';
+    const bl = c.createLinearGradient(0, hy - 120, 0, hy + 80);
+    bl.addColorStop(0, 'rgba(255,90,20,0)'); bl.addColorStop(0.7, `rgba(255,120,40,${0.32 + pulse * 0.15})`); bl.addColorStop(1, 'rgba(255,170,80,.4)');
+    c.fillStyle = bl; c.fillRect(0, hy - 120, W, 200);
+    c.restore();
     // agujas de basalto a media distancia, con borde naranja abajo
     const spires = ART.layer('volc-spires', 2600, 720, (x, w) => {
       const r = srand(77);
       for (let i = 0; i < 14; i++) {
         const bx = r() * w, bw = 60 + r() * 90, top = 280 + r() * 200;
-        const sg = x.createLinearGradient(0, top, 0, 720); sg.addColorStop(0, '#1d0e10'); sg.addColorStop(0.75, '#2c1210'); sg.addColorStop(1, '#8a2c10');
+        const sg = x.createLinearGradient(0, top, 0, 720); sg.addColorStop(0, '#130c16'); sg.addColorStop(0.7, '#22121a'); sg.addColorStop(1, '#a8381a');
         x.fillStyle = sg; x.beginPath(); x.moveTo(bx - bw, 720); x.lineTo(bx - bw * 0.35, top + 40); x.lineTo(bx - bw * 0.1, top); x.lineTo(bx + bw * 0.2, top + 30); x.lineTo(bx + bw, 720); x.closePath(); x.fill();
         x.strokeStyle = 'rgba(255,110,40,.35)'; x.lineWidth = 2; x.beginPath(); x.moveTo(bx + bw * 0.2, top + 30); x.lineTo(bx + bw, 720); x.stroke();
       }
@@ -391,7 +415,7 @@ SCENERY.volcano = {
       const edge = Math.max(Math.abs(lx) / (q / 2), Math.abs(ly) / (q * 0.433));
       const n = fbm2(x / 26, y / 26, 4, 3, 10);
       const b = 38 + n * 30 + hash2(((cx % 10) + 10) % 10, cy, 7) * 16;
-      return edge > 0.86 ? [18, 10, 10] : [b + 8, b * 0.78, b * 0.72];
+      return edge > 0.86 ? [190, 70, 26] : [b * 0.92, b * 0.84, b * 0.95]; // juntas con brillo de magma
     };
     const body = ART.bake('volc-body', s.x - 30, s.y - 10, s.w + 60, 300, x => {
       // masa rocosa inferior con estalactitas
@@ -400,7 +424,7 @@ SCENERY.volcano = {
       for (let k = 0; k <= 30; k++) { const tt = k / 30, xx = lerp(s.x, s.x + s.w, tt), dd = Math.sin(tt * Math.PI); x.lineTo(xx + (r() - 0.5) * 10, s.y + 60 + dd * 170 * (0.6 + r() * 0.5) + (k % 3 === 0 ? 30 * dd : 0)); }
       x.lineTo(s.x + s.w, s.y + 50); x.closePath();
       x.save(); x.clip();
-      x.fillStyle = ART.pattern(x, 'volc-rock2', 256, SC.rockTex('vr', '#3d2a26', '#140b0b', '#6b3a2a', 0.08)); x.fillRect(s.x - 30, s.y, s.w + 60, 300);
+      x.fillStyle = ART.pattern(x, 'volc-rock3', 256, SC.rockTex('vr3', '#2c2531', '#0c0a10', '#5b4652', 0.08)); x.fillRect(s.x - 30, s.y, s.w + 60, 300);
       const lg = x.createLinearGradient(0, s.y + 50, 0, s.y + 290); lg.addColorStop(0, 'rgba(0,0,0,.35)'); lg.addColorStop(0.7, 'rgba(90,20,5,.2)'); lg.addColorStop(1, 'rgba(255,90,20,.55)');
       x.fillStyle = lg; x.fillRect(s.x - 30, s.y, s.w + 60, 300);
       x.restore();
@@ -409,13 +433,16 @@ SCENERY.volcano = {
       for (let xx = s.x; xx < s.x + s.w; ) {
         const cw = 22 + r2() * 20, h = 58 + r2() * 10, v = r2();
         const g = x.createLinearGradient(xx, 0, xx + cw, 0);
-        g.addColorStop(0, `rgb(${58 + v * 20},${36 + v * 12},${32 + v * 10})`); g.addColorStop(0.5, `rgb(${40 + v * 14},${25 + v * 8},${22 + v * 6})`); g.addColorStop(1, '#170d0c');
+        g.addColorStop(0, `rgb(${62 + v * 22},${54 + v * 18},${66 + v * 18})`); g.addColorStop(0.18, `rgb(${92 + v * 30},${80 + v * 24},${94 + v * 24})`); g.addColorStop(0.5, `rgb(${36 + v * 14},${30 + v * 10},${40 + v * 12})`); g.addColorStop(1, '#0b090e');
         x.fillStyle = g; x.fillRect(xx, s.y + 8, Math.min(cw, s.x + s.w - xx), h);
+        // obsidiana: reflejo naranja de la lava en la base de cada prisma
+        const lgp = x.createLinearGradient(0, s.y + 8 + h * 0.5, 0, s.y + 8 + h); lgp.addColorStop(0, 'rgba(255,110,40,0)'); lgp.addColorStop(1, 'rgba(255,120,50,.32)');
+        x.fillStyle = lgp; x.fillRect(xx, s.y + 8, Math.min(cw, s.x + s.w - xx), h);
         xx += cw;
       }
       SC.aoLine(x, s.x, s.y + 12, s.w, 18, 0.5);
       // superficie: tapas hexagonales
-      x.fillStyle = ART.pattern(x, 'volc-hex2', 260, hexTex); x.fillRect(s.x, s.y, s.w, 12);
+      x.fillStyle = ART.pattern(x, 'volc-hex3', 260, hexTex); x.fillRect(s.x, s.y, s.w, 12);
       const tg = x.createLinearGradient(0, s.y, 0, s.y + 12); tg.addColorStop(0, 'rgba(255,170,120,.18)'); tg.addColorStop(1, 'rgba(0,0,0,.3)');
       x.fillStyle = tg; x.fillRect(s.x, s.y, s.w, 12);
     });
@@ -441,17 +468,31 @@ SCENERY.volcano = {
       x.beginPath(); x.moveTo(-w / 2, 0); x.lineTo(w / 2, 0); x.lineTo(w / 2 - 10, 14);
       for (let k = 0; k <= 8; k++) x.lineTo(lerp(w / 2 - 14, -w / 2 + 14, k / 8), 20 + Math.sin(k / 8 * Math.PI) * (30 + r() * 20));
       x.lineTo(-w / 2 + 10, 14); x.closePath();
-      x.fillStyle = ART.pattern(x, 'volc-rock2', 256, SC.rockTex('vr', '#3d2a26', '#140b0b', '#6b3a2a', 0.08)); x.fill();
+      x.fillStyle = ART.pattern(x, 'volc-rock3', 256, SC.rockTex('vr3', '#2c2531', '#0c0a10', '#5b4652', 0.08)); x.fill();
       const g = x.createLinearGradient(0, 0, 0, 70); g.addColorStop(0, 'rgba(0,0,0,.1)'); g.addColorStop(1, 'rgba(255,90,20,.5)'); x.fillStyle = g; x.fill();
-      x.fillStyle = ART.pattern(x, 'volc-hex2', 260, hexTex); x.fillRect(-w / 2, 0, w, 6);
+      x.fillStyle = ART.pattern(x, 'volc-hex3', 260, hexTex); x.fillRect(-w / 2, 0, w, 6);
       x.strokeStyle = 'rgba(255,140,40,.9)'; x.lineWidth = 1.6; x.beginPath(); x.moveTo(-40, 16); x.lineTo(-20, 30); x.lineTo(-26, 46); x.moveTo(30, 14); x.lineTo(40, 34); x.stroke();
     });
     for (const p of this.plats) { c.save(); c.translate(p.x + p.w / 2, p.y); ART.blit(c, chunk); c.restore(); ART.drawGlow(c, p.x + p.w / 2, p.y + 50, 60, '#ff5a1a', 0.35); }
+    // filo iluminado: la orilla de lo que se pisa siempre se lee contra el fondo
+    c.save(); c.globalCompositeOperation = 'lighter';
+    const heat = 0.55 + Math.sin(t * 0.06) * 0.12 + (this.lavaPhase !== 'idle' ? 0.2 : 0);
+    c.fillStyle = `rgba(255,190,130,${0.45 * heat})`; c.fillRect(s.x, s.y, s.w, 2);
+    c.fillStyle = `rgba(255,120,50,${0.16 * heat})`; c.fillRect(s.x, s.y - 3, s.w, 3);
+    for (const p of this.plats) { c.fillStyle = `rgba(255,190,130,${0.5 * heat})`; c.fillRect(p.x + 2, p.y, p.w - 4, 2); }
+    // gotas de lava que escurren de las estalactitas y caen
+    for (let i = 0; i < 6; i++) {
+      const dx = s.x + s.w * (0.18 + 0.64 * hash1(i, 91)), top = s.y + 150 + hash1(i, 92) * 80, per = 110 + (i * 37) % 70, k = ((t + i * 41) % per) / per;
+      const dy = top + (k < 0.35 ? 0 : (k - 0.35) * (k - 0.35) * 2400), grow = Math.min(1, k / 0.35);
+      ART.drawGlow(c, dx, dy, 14, '#ff6a1a', 0.6);
+      c.fillStyle = '#ffd27a'; c.beginPath(); c.ellipse(dx, dy, 2.2 + grow, 3 + grow * 2.5, 0, 0, TAU); c.fill();
+    }
+    c.restore();
   },
   drawFG(c) {
     const y = this.lavaY, t = this.t;
     // resplandor sobre la superficie
-    ART.drawGlow(c, 0, y, 1300, '#ff5a1a', 0.35 + (this.lavaPhase !== 'idle' ? 0.25 : 0));
+    ART.drawGlow(c, 0, y + 60, 1000, '#ff5a1a', 0.16 + (this.lavaPhase !== 'idle' ? 0.18 : 0));
     const g = c.createLinearGradient(0, y - 6, 0, y + 420);
     g.addColorStop(0, '#fff0b0'); g.addColorStop(0.03, '#ffb238'); g.addColorStop(0.12, '#ff6a00'); g.addColorStop(0.45, '#b52a00'); g.addColorStop(1, '#4a0c00');
     c.fillStyle = g;
@@ -471,6 +512,14 @@ SCENERY.volcano = {
       if (k < 0.8) continue;
       c.strokeStyle = `rgba(255,220,140,${(1 - k) * 4})`; c.lineWidth = 2; c.beginPath(); c.arc(bx, y + 2, 4 + (k - 0.8) * 60, Math.PI, 0); c.stroke();
     }
+    // brasas grandes y desenfocadas muy cerca de la cámara: dan profundidad
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 14; i++) {
+      const per = 520 + (i * 97) % 300, k = ((t * (1 + (i % 3) * 0.4) + i * 137) % per) / per;
+      const bx = -1000 + hash1(i, 61) * 2000 + Math.sin(t * 0.012 + i) * 60, by = y - 40 - k * 1100;
+      ART.drawGlow(c, bx, by, 16 + (i % 4) * 7, i % 3 ? '#ff8a3d' : '#ffd27a', 0.45 * Math.sin(k * Math.PI));
+    }
+    c.restore();
     if (this.lavaPhase === 'warn') { c.fillStyle = `rgba(255,80,0,${0.15 + Math.sin(t * 0.4) * 0.1})`; c.fillRect(-2000, -40, 4000, 40); }
   },
 };

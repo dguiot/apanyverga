@@ -238,7 +238,7 @@ function skeletonTips(id, pose) {
     head: { x: sx + Math.sin(pose.lean) * (SK.neck + SK.headRY * 1.3), y: sy - Math.cos(pose.lean) * (SK.neck + SK.headRY * 1.3) },
     chest: { x: sx * 0.8 + Math.sin(pose.lean) * 6, y: (sy + hy) / 2 - 4 },
   };
-  if (L.tail && typeof tailGeom === 'function' && ['dino', 'axo', 'chupa'].includes(L.tail.kind)) { const g = tailGeom(L, pose, 0, hy); t.tail = { x: g.ex, y: g.ey }; }
+  if (L.tail && typeof tailGeom === 'function' && ['dino', 'axo', 'chupa'].includes(L.tail.kind)) { const g = tailGeom(L, pose, 0, hy, 0); t.tail = { x: g.ex, y: g.ey }; }
   // mismas transformaciones que drawCharacter: desplazamiento, giro y estiramiento
   const pv = pose.pivot || -56, r = pose.rot || 0, cr = Math.cos(r), sr = Math.sin(r), kx = pose.sx || 1, ky = pose.sy || 1, bx = pose.bodyX || 0;
   for (const k in t) {

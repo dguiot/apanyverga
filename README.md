@@ -62,15 +62,6 @@ de un corte y saturación, y al salir todo vuelve a la caricatura.
 - **Mismos personajes.** Las mismas cabezas, caras y colores en los tres juegos; en el FPS llevan cuerpo realista
   con equipo táctico.
 
-Dos arenas de pelea ocurren en los otros juegos. Su fondo **es** el mundo 3D real: la escena se construye una vez,
-se fotografía de lado y la pelea se dibuja encima (`src/js/stages4.js`). Sin WebGL, en Xbox o en modo ligero se
-pinta un respaldo 2D con la misma paleta.
-
-| Arena | Mundo | Qué pasa |
-| --- | --- | --- |
-| Mercado del Sol | La calle de la pista del Kart | Los karts de la carrera cruzan la calle y atropellan; los toldos son refugio |
-| Sierra | La plaza del FPS | Caen granadas; sacos de arena, cajas y un dron sirven de plataformas |
-
 ## Esmash Total
 
 La cuarta opción de la pantalla «¿A qué jugamos?» mezcla los tres juegos en una sola competencia
@@ -80,8 +71,7 @@ CPU— juegan tres rondas seguidas y suman puntos (10 · 7 · 5 · 3; la final v
 1. **Carrera** en el Mercado del Sol (Kart, 150 cc, con objetos).
 2. **Combate** en la Sierra (FPS a 8 bajas o 3 minutos). El podio de la carrera da ventaja: el 1º empieza con
    2 bajas y 3 granadas, el 2º con 1 baja y 2 granadas.
-3. **Gran final**: pelea por vidas en la arena del Mercado, con los karts cruzando **y** las granadas cayendo.
-   Los dos primeros de la tabla llegan con 3 vidas y los otros dos con 2; el líder entra con el Golpe Final listo.
+3. **Gran final**: pelea por vidas en el Estadio. Los dos primeros de la tabla llegan con 3 vidas y los otros dos con 2; el líder entra con el Golpe Final listo.
 
 Entre rondas se muestra la tabla y la ventaja que te llevas a la siguiente. Por ahora es local; en una sala
 online se avisa y no se inicia.
@@ -99,7 +89,7 @@ y arpegios. La mezcla pasa por reverberación de sala, eco estéreo, compresor y
 - **La música sigue al juego.** En la última vuelta del Kart el tempo sube 7 %; en las peleas entra más
   percusión cuando alguien pasa de 100 % o queda en su última vida; en el FPS la mezcla se abre durante un
   tiroteo y se calma al explorar.
-- Catorce composiciones: las doce anteriores, «Plaza eléctrica» (arena Sierra) y «Tres en uno» (Esmash Total).
+- Trece composiciones: las doce anteriores y «Tres en uno» (Esmash Total).
   El tema del menú no cambió.
 
 ## Controles de Kart
@@ -294,11 +284,10 @@ Se respetan los ajustes de música/efectos, volumen general y atenuación de la 
 | Estadio | La última vuelta al sol | Samba | 125 |
 | Xochimilco | Canal de miel | Cumbia | 103 |
 | Pirámide | Cobre al amanecer | Relajado | 113 |
-| Mercado del Sol (pista y arena) | Domingo de groove | Cumbia | 119 |
+| Mercado del Sol (pista) | Domingo de groove | Cumbia | 119 |
 | Cañón de Fuego | Fuego de medianoche | Samba | 130 |
 | Cumbre Neón | Lluvia cromada | Synthwave | 123 |
 | FPS | Horizonte eléctrico | Synthwave | 112 |
-| Sierra (arena) | Plaza eléctrica | Funk | 118 |
 | Esmash Total | Tres en uno | Funk | 122 |
 
 ## Respuesta y movimiento
@@ -308,6 +297,33 @@ entre esos pasos; en las peleas, las poses activas de ataque y el contacto se mu
 cuadro exacto. El salto despega tras tres cuadros de anticipación y los comandos nuevos se
 conservan durante la pausa de impacto. Los golpes y aterrizajes combinan reacción corporal,
 sonido y vibración según su intensidad.
+
+### Peleas: movimiento, golpes propios y cuerpos distintos
+
+- **Fluidez.** Cada parte del cuerpo va de una pose a la siguiente con resortes (inercia), así que
+  correr, frenar, saltar, recibir y levantarse ya no salta de un dibujo a otro. El golpe sigue
+  mostrándose en su cuadro exacto. Los picos bruscos de movimiento fuera de los golpes bajaron
+  de 10.5 % a 1.5 % de los cuadros.
+- **Golpes en movimiento.** Un golpe lanzado corriendo conserva el impulso y entra deslizando: los
+  pies frenan en pose de derrape mientras el torso pega, con polvo en el piso. Los golpes que se
+  lanzan con el cuerpo avanzan de verdad (estocada) y el piso agarra justo al conectar.
+- **Golpes propios.** Los 15 personajes tienen sus 15 golpes normales únicos (jabs, tilts, smashes y
+  aéreos): ninguna animación se repite entre personajes (`signature-moves.js`). Por ejemplo, el
+  Torito cornea y patea hacia atrás, Chilazo zapatea y gira como trompo, el Ajolote chapotea con aletas
+  y cola, el Mariachi pega con la guitarra, Puentin torea con el capote y descabella, y Pablo baja
+  con una patada en picada en diagonal.
+- **Cuerpos distintos.** La reacción depende de la forma y el peso (`fight-motion.js`): el
+  dinosaurio, el Torito y Chispa se plantan en los talones con un tilt a 0 %, mientras el Michi, el
+  Ajolote, Nicole y Pablo salen del piso. Un smash a 60 % manda al Michi a 644 px y al dinosaurio a
+  250. Cada cuerpo además gira, rebota, se aplasta y tiembla a su manera (gelatina, robot, panza),
+  y los pesados hacen vibrar el piso al caer.
+- **Escenarios.** Quedan ocho: Templo, Volcán, Barco, Estación, Azoteas, Estadio, Xochimilco y
+  Pirámide. El Volcán tiene roca de obsidiana fría contra cielo violeta, filo iluminado, relámpagos
+  en la ceniza y gotas de lava. Las Azoteas tienen pilastras, cornisas, escaleras de emergencia,
+  climas, un anuncio de lucha libre, lluvia al frente y vapor. Xochimilco tiene casco de tablones,
+  papel picado, agua verde con reflejo, garzas y una trajinera con mariachis al fondo. La Pirámide
+  tiene luz de sol con sombras, escurrimientos, magueyes, nopales y zopilotes. Templo, Barco,
+  Estación y Estadio suman golondrinas, gaviotas con rocío, estrellas fugaces y papelitos.
 
 Los karts tienen inclinación de carrocería y motos, suspensión al aterrizar y acrobacias que
 terminan su giro con continuidad. La cámara responde por tiempo transcurrido. En online cada
@@ -497,6 +513,14 @@ un efecto y un sonido por tipo de golpe (puño, patada, filo, contundente, eléc
 meteoro y líneas de enfoque en los golpes brutales), la reacción según dónde entró el golpe y que
 todo siga siendo determinista con resimulación (rollback).
 
+`node src/test/tfight-motion.cjs` comprueba que solo quedan los ocho escenarios y que ningún golpe
+normal se repite entre personajes. También que un tilt planta a los pesados y levanta a los ligeros,
+que un smash manda al ligero mucho más lejos, que el golpe corriendo conserva el impulso con las
+piernas en derrape y que la patada en picada de Pablo baja en diagonal. Además, que los ocho
+escenarios se dibujan en modo normal, ligero y miniatura sin tocar la simulación, que las áreas de
+golpe no cambian en la revancha (el meneo de la cola es solo de dibujo) y que todo sigue siendo
+determinista.
+
 `node src/test/tkart-screen.cjs` reproduce un lienzo de PC opaco, comprueba píxeles reales
 de las tres pistas, redimensionado, pausa, miniaturas, vista individual online y pérdida/restauración
 del contexto WebGL.
@@ -516,8 +540,7 @@ orientación y ruedas delanteras en los seis vehículos de las tres pistas.
 `node src/test/tstyle-total.cjs` comprueba la capa de estilo compartida (tinta y sombreado de caricatura en
 karts, cielo y árboles comunes), que los personajes del FPS conservan cabeza y colores sobre un cuerpo realista,
 los acabados de las armas, la primera persona del FPS (cámara en los ojos, cuerpo propio oculto), los números de daño, las
-recogidas con haz de luz, las fotos del mundo 3D usadas como fondo de las arenas Mercado y Sierra, sus peligros
-(karts y granadas), la dirección de la música y Esmash Total de punta a punta: reparto, carrera, ventajas en el
+recogidas con haz de luz, que las peleas conservan sus ocho escenarios pintados, la dirección de la música y Esmash Total de punta a punta: reparto, carrera, ventajas en el
 combate, vidas y Golpe Final en la final, puntos dobles, campeón y salida.
 
 `node src/test/tfps-real.cjs` comprueba el FPS realista: caricatura apagada solo dentro del FPS (y de vuelta al
