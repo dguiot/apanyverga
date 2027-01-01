@@ -39,10 +39,20 @@ Los tres juegos se juegan con la pantalla táctil (de lado). Se entra tocando la
   barrida), SALTAR, RECARGAR, ARMA, GRANADA y RECOGER. El marcador, la vida y la munición van arriba.
   Con pantalla táctil o mando hay **asistencia de mira**: la mira frena un poco sobre un rival visible y lo
   sigue suavemente mientras te mueves, disparas o apuntas. Con ratón no hay asistencia.
-- **Kart:** acelera solo. El botón grande es **DERRAPE** (suelta para el turbo) y hay FRENO, ÍTEM y ATRÁS;
+  **Disparo automático** (botón AUTO, encendido de inicio): dispara solo cuando la mira está sobre un rival
+  visible y al alcance; no dispara a través de paredes, a alguien protegido ni con el francotirador sin mira.
+- **Kart:** acelera solo y la **asistencia de dirección** viene activada (si nunca la cambiaste en el garaje). El botón grande es **DERRAPE** (suelta para el turbo) y hay FRENO, ÍTEM y ATRÁS;
   durante la cuenta regresiva el botón grande es GAS, para la salida turbo. Antes había que mantener GAS y
   derrapar o lanzar con el mismo pulgar.
-- La pausa es el botón ⏸ de arriba a la derecha.
+- La pausa es el botón ⏸: en la franja de la derecha en teléfonos alargados, y arriba al centro (bajo el
+  marcador) en pantallas 16:9 como el iPhone SE, donde en la esquina tapaba la munición y el minimapa.
+
+**Fluido.** Con Calidad «Automática», un teléfono empieza con el perfil ligero en lugar de todo al máximo:
+sin oclusión ambiental ni brillo, Kart a 1× y FPS a 0.85× de resolución, y sombras del FPS de 2048 px (antes
+4096). Antes la calidad solo bajaba después de 3 s trabado y el tamaño de las sombras nunca bajaba; si aun así
+va lento, la calidad automática sigue bajando la resolución. «Nítida» deja todo como en la compu. En un iPhone
+emulado (gráficos por software, solo para comparar) el cuadro pasó de 913 a 733 ms en el Kart y de 1893 a
+1329 ms en el FPS. La música agenda más adelante cuando los cuadros van lentos: un tirón ya no la corta.
 
 ## Estilo: caricatura en peleas y Kart, realismo en el FPS
 
@@ -553,7 +563,9 @@ modo ligero sin pasto ni posproceso.
 `node src/test/tmobile-touch.cjs` emula un iPhone de lado y entra tocando la pantalla: en Esmash la palanca
 mueve al luchador y A ataca; en el FPS camina, corre sola, mira arrastrando, dispara y apunta con el mismo
 botón, y prueba mira, salto, agacharse, arma, recarga, asistencia de mira y pausa; en el Kart acelera solo,
-frena, derrapa y la salida usa GAS. `node src/test/tfps-gameplay.cjs` comprueba escalar (y que los muros no),
+frena, derrapa y la salida usa GAS. `node src/test/tphone.cjs` comprueba el perfil de teléfono (calidad, resolución y sombras), la pausa fuera del
+HUD, los botones sin encimarse en un iPhone SE, el disparo automático (y cuándo no dispara), la asistencia del Kart
+y la música con cuadros lentos. `node src/test/tfps-gameplay.cjs` comprueba escalar (y que los muros no),
 los 16 puntos de aparición, que nadie muere a los 6 s de aparecer en ninguna dificultad, la protección y el
 reparto del fuego. `node src/test/tkart-play.cjs` comprueba que el objeto en mano bloquea por detrás y los
 controles táctiles del Kart.

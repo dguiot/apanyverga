@@ -106,7 +106,9 @@ const FPSTouch = {
     extra.forEach((a, i) => this.held.set('toggle' + i, a));
     try { draw.call(this); } finally { this.held = keep; }
     // guía de los primeros segundos
-    const m = APP.fps; if (m && m.time < 8) { const g = this.g, L = this.L; g.save(); g.globalAlpha = clamp((8 - m.time) / 2, 0, .85); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `600 ${Math.round(L.u * .034)}px 'Barlow', system-ui, sans-serif`; g.fillText('Desliza aquí para mirar', L.vw * .72, L.vh * .32); g.restore(); }
+    const m = APP.fps; if (m && m.time < 8) { const g = this.g, L = this.L; let bx = L.vw * .7, by = L.vh * .3, best = -1;
+     for (let x = L.vw * .46; x <= L.vw * .76; x += L.vw * .02) for (let y = L.vh * .3; y <= L.vh * .62; y += L.vh * .03) { let d = Infinity; for (const b of L.btns) d = Math.min(d, Math.hypot((b.x - x) / 2.2, b.y - y) - b.rr); if (d > best) { best = d; bx = x; by = y; } }
+     g.save(); g.globalAlpha = clamp((8 - m.time) / 2, 0, .85); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `600 ${Math.round(L.u * .032)}px 'Barlow', system-ui, sans-serif`; g.fillText('Desliza para mirar', bx, by); g.restore(); }
   };
   // el juego entra y sale del FPS: botones del modo y nada pegado
   const go = APP.go; APP.go = function (s) { const was = this.screen; go.call(this, s); if (was !== s && (s === 'fpsGame' || was === 'fpsGame')) { FPSTouch.reset(); T.release(); T.measure(); } };

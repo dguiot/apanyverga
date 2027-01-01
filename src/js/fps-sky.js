@@ -57,7 +57,7 @@ void main(){vec3 d=normalize(vDir);vec3 col=atmosphere(d);float sd=max(dot(d,sun
     // sol cálido y relleno del cielo/suelo (el resto de la luz ambiental la pone el entorno)
     scene.add(new T.HemisphereLight('#c3d6ea', '#5d5240', .45));
     const sun = view.sun = new T.DirectionalLight('#fff0d8', 3.1); sun.position.copy(dir).multiplyScalar(90); sun.castShadow = true;
-    const big = !IS_XBOX && !ART.lite, size = big ? 4096 : 1024;
+    const big = !IS_XBOX && !ART.lite, phone = typeof Phone !== 'undefined' && Phone.active(), size = big ? (phone ? 2048 : 4096) : 1024; // teléfono: 2048 px
     sun.shadow.mapSize.set(size, size); Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: .5, far: 260 });
     sun.shadow.bias = -.0004; sun.shadow.normalBias = .05; sun.shadow.radius = 1.5; scene.add(sun, sun.target);
     view.sunDir = dir;
