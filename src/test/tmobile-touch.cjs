@@ -33,8 +33,12 @@ const {chromium,devices}=require('playwright'),{pathToFileURL}=require('node:url
   await steps(50);const x1=await p.evaluate(()=>APP.battle.fighters[0].x);await touch('touchEnd',[]);await steps(4);
   ok('the left thumb stick walks the fighter',x1-x0>60,{x0,x1});
   const A=await p.evaluate(()=>{const q=TouchPad.L.btns.find(b=>b.a==='attack');return [q.x,q.y];});
+  // las CPU se apartan y se espera a que el luchador pueda actuar: en «hitstun» no se ataca, por diseño
+  await p.evaluate(()=>{APP.battle.fighters.slice(1).forEach(f=>{f.brain=null;f.x=900;f.vx=f.vy=0;});});
+  for(let i=0;i<30&&!(await p.evaluate(()=>{const f=APP.battle.fighters[0];return !f.dead&&!f.move&&['idle','walk','run','air','brake','land','crouch','dash','turn'].includes(f.state);}));i++)await steps(10);
+  const pre=await p.evaluate(()=>{const f=APP.battle.fighters[0];return {state:f.state,dead:f.dead,x:Math.round(f.x),percent:Math.round(f.percent),move:!!f.move};});
   await touch('touchStart',[[A[0],A[1],3]]);await steps(3);const atk=await p.evaluate(()=>!!APP.battle.fighters[0].move);await touch('touchEnd',[]);await steps(30);
-  ok('the A button attacks',atk);
+  ok('the A button attacks',atk,pre);
   ok('the desktop pause button is hidden behind the thumbs',await p.evaluate(()=>{const c=Pointer.clicked;return TouchPad.active;}));
   await ctx.close();}
  // ---------- FPS ----------
