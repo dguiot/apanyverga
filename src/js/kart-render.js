@@ -87,7 +87,7 @@ const KartRender={
     this.panel(476,20,328,66);text(info.name,640,40,15,'#d0e5e7',{body:true,weight:600});sfText(this.time(r.finish===null?race.time:r.finish),640,66,30,'#fff6d8',{keepCase:true,strokeW:5});
     this.panel(1050,20,206,187);this.map(race.course,1062,28,182,162,race.racers);
     this.panel(1094,222,162,41);text('●  '+r.coins+' / 10',1174,243,22,'#ffdc7c',{weight:700});
-    if(r.slip>.1){this.panel(1094,273,162,45);text('REBUFO',1175,285,13,'#8ee7ee',{body:true,weight:700});ctx.fillStyle='#73e4ed';ctx.fillRect(1105,303,140*clamp(r.slip/2,0,1),4);}
+    if(r.slip>.1){const sx=TouchPad.active?26-1094:0,sy=TouchPad.active?238-273:0;this.panel(1094+sx,273+sy,162,45);text('REBUFO',1175+sx,285+sy,13,'#8ee7ee',{body:true,weight:700});ctx.fillStyle='#73e4ed';ctx.fillRect(1105+sx,303+sy,140*clamp(r.slip/2,0,1),4);}
     if(!TouchPad.active){const boost=r.turbo>0||r.star>0;this.panel(1088,588,168,105,boost?'#4fd8ff':null);sfText(Math.round(r.v*1.8)+'',1172,630,62,boost?'#bff4ff':'#fff5d1',{strokeW:7});text('km/h',1172,674,15,'#b7d0dd',{body:true});}
     this.panel(22,137,222,90);
     const item=r.item?KART_ITEMS[r.item]:null,rolling=r.roulette>0;
